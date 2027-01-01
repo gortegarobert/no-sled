@@ -37,6 +37,15 @@ const DOUBT = 'We could not verify the save. Your workout may already be in Hevy
 /** The save may have happened and the check failed. The reason of the failure says nothing about the save. */
 export const unverified = (code: string): string => `${DOUBT} ${READING[code] ?? READING.server}`;
 
+/** The connection ended without anybody pressing Disconnect. `stored`: this browser lets the page keep things. */
+export const ended = (stored: boolean): string => `${READING.reauth} ${stored
+  ? 'Your form and any save that is not verified come back when you connect the same account.'
+  : 'This browser does not let us store anything, so your form and any save that is not verified are only in this tab. They come back if you connect the same account from another tab and leave this one open.'}`;
+/** After Disconnect, with a save that nobody has verified. */
+export const stillWaiting = (stored: boolean): string => stored
+  ? 'One save is not verified yet. It stays in this browser until you connect the same account and check it.'
+  : 'One save is not verified yet, and this browser does not let us store it. It is only in this tab. If you close it, look for the workout in Hevy before you save it again.';
+
 /** Why a search could not settle whether the workout is in Hevy. */
 export function unsettled(why: string, r: { waitS?: number }): string {
   return {
@@ -44,6 +53,7 @@ export function unsettled(why: string, r: { waitS?: number }): string {
     too_soon: `It is not in Hevy yet, but it could still arrive. Check again in ${Math.max(1, Math.ceil((r.waitS ?? 60) / 60))} min.`,
     incomplete: 'Your list in Hevy changed while we were looking, or does not match its own count, so we cannot be sure. Check again.',
     unreadable: unverified('unreadable'),
+    superseded: 'Another check or another try went on at the same time, so this answer is out of date. Your workout may be in Hevy. Check again.',
     too_long: 'Your list in Hevy is too long for us to be sure that it is not there. Open Hevy and look.',
     possible_match: 'Hevy has a workout that could be this one, but its No Sled code is missing. Open Hevy and look.',
   }[why] ?? 'We cannot be sure yet. Check again.';

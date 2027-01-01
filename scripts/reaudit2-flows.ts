@@ -141,12 +141,38 @@ export const REAUDIT2: Flow[] = [
       await w.page.reload(); await until(w.page, 's1', /Connected/);
     }
   } },
+  { name: 'M5 a save made in another tab takes back what step 6 says here', async run(w) {
+    await counted(w); const two = await secondTab(w);
+    for (const p of [w.page, two]) assert.equal(await passed(p, 's6'), true);
+    await another(two); await settle(w.page);
+    for (const p of [w.page, two]) { await notPassed(p, 'after the save'); await noCount(p, 'after the save'); assert.equal(await text(p, 'recoverOut'), ''); }
+  } },
   { name: 'M5 a comparison of the count that began before a new save does not stand after it', async run(w) {
     await saved(w); await disconnect(w.page); await connect(w);
     const answer = await late(w.page, '**/api/workouts/count', 1);
     await w.page.click('#recover'); await answer.ready; await another(w.page);
     await answer.release(); await w.page.locator('#recover:not([disabled])').waitFor(); await settle(w.page);
     await noCount(w.page, 'after the old comparison'); await notPassed(w.page, 'after the old comparison');
+  } },
+  { name: 'M5 a workout read back late does not approve, or forget, the save that came after it', async run(w) {
+    await ready(w); w.site.mock.read = (c) => (c.path === '/v1/workouts/workout-1' ? '<html>' : undefined);
+    await w.page.click('#save'); await until(w.page, 's5', /could not read/); w.site.mock.read = null;
+    const answer = await late(w.page, '**/api/workouts/workout-1', 1), g = gate();
+    await button(w.page, 'Read it back').click(); await answer.ready;
+    w.site.mock.hold = (c) => (c.method === 'POST' ? g.wait() : undefined);
+    await fill(w.page, '101'); await confirm(w.page); await w.page.click('#save'); await g.reached;
+    await answer.release();
+    assert.equal(await passed(w.page, 's5'), false, 'step 5 passed for a save that has no answer yet');
+    await w.page.reload(); await until(w.page, 's1', /Connected/); g.open(); w.site.mock.hold = null; await settle(w.page);
+    assert.equal(await button(w.page, 'Check in Hevy').count(), 1, 'the save on its way was forgotten');
+    await button(w.page, 'Check in Hevy').click(); await until(w.page, 's4', /Found in Hevy/); assert.equal(ours(w), 2); assert.equal(w.site.mock.posts().length, 2);
+  } },
+  { name: 'M5 a check that ends after the athlete pressed Stop checking changes nothing', async run(w) {
+    await lost(w); w.site.mock.fault = 503; await button(w.page, 'Check in Hevy').click(); await button(w.page, 'Stop checking').waitFor(); w.site.mock.fault = null;
+    const answer = await late(w.page, '**/api/workouts/check', 1);
+    await button(w.page, 'Check in Hevy').click(); await answer.ready; await button(w.page, 'Stop checking').click();
+    await answer.release();
+    assert.match(await text(w.page, 's4'), /Not verified/); assert.equal(await button(w.page, 'Check in Hevy').count(), 0);
   } },
   { name: 'M5 guard: a count that differs is reported, and the recovery still passes', async run(w) {
     await saved(w); await disconnect(w.page); await connect(w);

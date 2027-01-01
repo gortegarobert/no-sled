@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DEFINITE_REFUSALS, reduceSave, type SaveState } from '../src/core/save.ts';
 import { KEEP_MS, keyOf, leave, load, nothing, save, startedAgain, sweep, type Kept } from '../src/web/keep.ts';
 import { KEEP_MS as REGISTER_MS, MAX_ROWS } from '../src/worker/ledger.ts';
-import { READING, WORDS, notComparable, unsettled, unverified } from '../src/web/words.ts';
+import { READING, WORDS, ended, notComparable, stillWaiting, unsettled, unverified } from '../src/web/words.ts';
 import { MAPPING, session } from './helpers.ts';
 
 class Memory implements Storage {
@@ -88,4 +88,10 @@ test('the privacy page states the periods that the code applies', () => {
   assert.match(page, new RegExp(`deleted ${REGISTER_MS / DAY} days after it last changed`));
   assert.match(page, new RegExp(`up to ${MAX_ROWS} records for each account`));
   assert.match(page, new RegExp(`not used for ${KEEP_MS / DAY} days is deleted`));
+});
+
+test('words: an answer that came too late does not say how the save went, and nothing is said to be stored if it is not', () => {
+  assert.match(unsettled('superseded', {}), /may be in Hevy/); assert.doesNotMatch(unsettled('superseded', {}), /not saved|not there|save it again/i);
+  for (const f of [ended, stillWaiting]) { assert.doesNotMatch(f(false), /stays in this browser|when you connect the same account\./); assert.match(f(false), /only in this tab/); }
+  assert.match(ended(true), /connection has ended/); assert.match(ended(false), /connection has ended/);
 });
