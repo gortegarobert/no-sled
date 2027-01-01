@@ -22,7 +22,8 @@ Hevy documents no idempotency key, so a request that gets no answer may or may n
 | `saved` | In Hevy | No. The same request gets the first result |
 
 - The row is written before the request goes out. Without the register, nothing is sent.
-- Every attempt has its own random code, and Hevy is read between two commands to the register. So what a check learns is filed under the attempt it began with. An old check that ends during a retry cannot free it, and the page is told "not there" only if the register agrees. The one thing that counts from any attempt is that the workout is in Hevy, because that only ever blocks a write.
+- Every attempt has its own random code, and Hevy is read between two commands to the register. So what a check learns, good or bad, is filed under the attempt it began with, and the page is told what the register says afterwards. An old check that ends during a retry cannot free it. Nor can it say that it found the workout: what it found may have been deleted since, and its id would hide the one that the retry created. The page is then asked to check again.
+- If two checks of the same attempt disagree, one that found it and one that proved that it is not there, neither is believed. The row goes back to `unknown` with a new code, and a new search decides.
 - If the register fails after Hevy answered, the row stays as `sending`, which blocks a copy.
 - Only 400, 401, 403, 404, 405, 413, 415, 422 and 429 count as a refusal. Any other failure is `unknown`, and so is a 2xx without a usable id.
 - The same workout under two ids, as from two tabs, is one operation: the register compares a fingerprint of the content. Routines have no start time, so the same plan can be saved twice on purpose, and only the id counts.
@@ -34,21 +35,40 @@ Hevy documents no idempotency key, so a request that gets no answer may or may n
 
 `POST /api/workouts/check` and `/api/routines/check` read the whole list, ten pages per request, and never write in Hevy.
 
-- **Found:** the id is in the description, even in a cut marker, or the start and every set are the same. For a routine, only the whole id in the title.
-- **Possible:** same start, a date that cannot be read, or a No Sled title within a day without a code. For a routine, the beginning of the id, as in a cut title, or any shared exercise. Nothing can be sent. The athlete can say "It is this one".
-- **Not found:** only if the search was complete and began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
+- **Found:** the id is in the description, even in a cut marker, or the start and every set are the same. For a routine, only the whole id in the title, with or without other codes around it. Inside a longer code it does not count.
+- **Possible:** for a workout, the same start, or a No Sled title or the same work within a day and without a marker. For a routine created since the save, a No Sled title, any shared exercise or no exercises at all. For a routine of any date, the beginning of the id, as in a cut title, or the id inside something longer. Nothing can be sent. The athlete can say "It is this one". If there are several, the one with the closest code is offered.
+- **Something else:** only if what could be read says so: the marker of another session, a routine that was there before the save, a No Sled title with another whole id, or another title with other exercises. A short code, such as `#1` or `#2027`, says nothing: the athlete may have typed it.
+- **Cannot be told:** a row without the title, the date or the exercises that would tell it apart. It proves nothing, so the check stays pending as unreadable, and the next one starts again. A possible match that comes without its title or date cannot be accepted either.
+- **Not found:** only if the search was complete, every item was something else, and it began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
 - **Anything else:** it stays pending.
 
 A search is complete only if all of this is true:
 
 - The first page was read, whatever the count says. A count of zero proves nothing on its own.
-- Every answer had its list, the page that was asked for, and a usable id, title and exercises in every item. An answer without its list is unreadable, not empty.
+- Every answer had its list, the page that was asked for, and an id and a list of exercises in every item. An answer without its list is unreadable, not empty. What else is missing in an item is noted down, and counts as "cannot be told" if it matters.
 - No id was seen twice, and the number of pages did not change.
 - For workouts, `/v1/workouts/count` gave the same number before and after, and it is the number of workouts read. A count that cannot be read is unknown, not zero. Hevy has no count for routines, so there the pages have to agree with each other.
 
 If the count and the list do not agree in a real account, no search will ever be complete and a lost save will stay pending. That never allows a copy. Step 6 of `/check` compares the two and reports it, without changing the result of the step.
 
-What is left: if Hevy stored the workout, and then its description, title and start were all changed before the search, it would not be recognised. The athlete confirms every retry.
+A search that was left half done by another version of this code starts again, because its pages were judged with other rules.
+
+What is left. The athlete confirms every retry, and in these cases a copy is still possible:
+
+- Hevy stored the workout, and then its description, title and start were all changed before the search.
+- The code in the title of a No Sled routine was replaced by another word of exactly ten lowercase letters and digits after a `#`, such as `#2027summer`. It has the form of a whole id, so it reads as another routine. Any other length is a doubt.
+
+And in this one nothing can be sent until Hevy changes what it answers: if it always sent a routine created after the save without its title, that save would stay pending.
+
+### The fingerprint does not depend on the titles
+
+The register compares content, and a title is how the content looks. So the fingerprint is made from a text of its own (`contentText` in `src/core/hevy.ts`) with the titles that commit `5d07e2f` wrote, whatever they look like today. Commit `f64eaa5` changed the title of routines from 4 to 10 characters of the id, and with it every fingerprint: a routine on record from before was answered with `conflict`.
+
+- Saves from `5d07e2f`, the version in production, keep their fingerprint. Two tests hold real ones, and `npm run test:worker` runs the change on real storage: it builds that version from its commit, saves with it, and starts the current one on the same files.
+- A routine from that version has 4 characters in its title. That is not proof, so if its answer was lost the athlete has to say "It is this one".
+- Other content is still a conflict.
+- Commits between `5d07e2f` and this correction, `f64eaa5` included, were never deployed. A local register with routines saved by them gives `conflict`.
+- The notes of a routine and the description of a workout are in the fingerprint. Changing those texts needs the same care.
 
 ### What the register stores
 
@@ -63,7 +83,7 @@ One Durable Object per Hevy account. Its name is an HMAC-SHA-256 of the Hevy use
 | `hevy_id` | The whole id that Hevy gave to the workout or routine |
 | `at`, `touched` | When it was sent, and when the row last changed |
 | `gen` | Random code of the attempt |
-| `scan` | Only during a search: when it began, page, number of pages, count, the first 13 characters of every Hevy id read, and the **whole** id of a possible match |
+| `scan` | Only during a search: when it began, page, number of pages, count, the first 13 characters of every Hevy id read, and the **whole** id of up to two possible matches. Also whether something could not be read, and the version of the rules |
 
 It holds no exercises, loads, times of the workout, name, token or Hevy user id in clear. It is still personal data. The names and fingerprints are pseudonyms, not anonymous: whoever has `SESSION_KEY` and a Hevy user id can find that person's register, and can test whether a given workout is in it. The rows show when somebody saved something and which items in Hevy are theirs.
 
@@ -76,6 +96,13 @@ It holds no exercises, loads, times of the workout, name, token or Hevy user id 
 **A pending save is not recovered after this change.** It changes the name of every object, every fingerprint and the code under which the browser keeps its data. So the old register is no longer found, the page no longer offers the pending save, and nothing is searched for before the same workout is sent again: a copy is possible. A test fixes this behaviour (`limit: with another SESSION_KEY`). Before changing it, check that no save is pending. If it has to be changed at once, look in Hevy by eye before repeating a save. Recovering on its own would need the old key to stay in service next to the new one, which is not built.
 
 The old registers stay until their own 40 days are over.
+
+## Who an answer belongs to, in the browser
+
+- **The account.** A visit ends with Disconnect, with a connection that ended and with another account, in this tab or in another one. Any of the three is enough on its own: the page does not wait for its own question about who is connected, because that one can fail. Reads are cancelled, and an answer that comes later is dropped. A save on its way is not cancelled: it stays on record as sent, and is checked when its account comes back.
+- **What is kept when the connection ends.** The form and a save that is not verified, in this browser, under a code of the account. If the browser does not let the page store anything, they stay in the memory of that tab, are never shown to another account, and the page says so. After Disconnect only a save that is not verified is kept, with what step 6 needs.
+- **The save.** An answer about a save counts only while it is the one on record. Reading a workout back late does not touch the next one.
+- **Step 6.** A recovery belongs to one account, one save and one Disconnect after it. If any of them changes before its answer comes, here or in another tab, the answer is dropped. Every save and every new recovery first take back the last result, the comparison of the count included, so nothing old can be read as today's.
 
 ### Cost on the free plan
 

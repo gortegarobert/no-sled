@@ -43,6 +43,7 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 12. **Which limit was reached.** A 429 does not say whether it is the 5 minute window or the 24 hour one, so the page names both.
 13. **Values that come back changed.** If Hevy moves a weight by more than 5 g, a time or the length by more than a second, or changes sets on its own, every saved session would read as edited. Gate B shows it in step 5, field by field, with weights to the gram: 4 g are reported there, although the history accepts it.
 14. **Empty lists.** Not documented: which `page_count` an account without workouts has. 0 and 1 are both accepted. Any other answer without its list is unreadable.
+15. **Missing fields.** Not documented: whether a workout or a routine can come without its title, date or sets. Nothing is assumed: such a row is let in, and it cannot prove that a save is not there. If a real account has one, a lost save could stay pending, and never be repeated.
 
 ## Added on 1 January 2027, after the external audit
 
