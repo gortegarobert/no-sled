@@ -1,4 +1,4 @@
-import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat, runDistanceM, type StationNo, type Unit } from './rules.ts';
+import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat, runDistanceM, type Format, type StationNo, type Unit } from './rules.ts';
 import { optionByCode, type StationOption } from './stations.ts';
 import type { Plan } from './plan.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from './segments.ts';
@@ -143,8 +143,24 @@ export function buildWorkout(r: SessionRecord, mapping: Mapping): WorkoutPayload
   };
 }
 
-/** Hevy does not return routine notes, so a short code in the title is what makes a routine findable later. */
-export const routineTitle = (plan: Plan, id: string) => `No Sled ${FORMAT_LABEL[plan.input.format]} #${id.slice(0, 4)}`;
+/**
+ * Hevy does not return routine notes, so the code in the title is what makes a routine findable
+ * later. It is the whole id: with only four characters, two routines could carry the same one.
+ */
+export const routineTitle = (plan: Plan, id: string) => `No Sled ${FORMAT_LABEL[plan.input.format]} #${id}`;
+
+/**
+ * The content of a save as one text, for its fingerprint in the register. It is built with an id of
+ * zeros, so the same workout is recognised under another id.
+ *
+ * The titles are not content. They are written here as commit 5d07e2f wrote them, whatever they look
+ * like today, because rows with that fingerprint are on record and any other text would turn those
+ * saves into a conflict. Do not change this: test/reaudit2.test.ts holds fingerprints of that version.
+ */
+const TITLED: Record<Format, string> = { F: 'Full', H: 'Half', Q: 'Quarter' };
+export const contentText = (p: WorkoutPayload | RoutinePayload, format: Format): string => 'workout' in p
+  ? `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`
+  : `routine:${JSON.stringify({ routine: { ...p.routine, title: `No Sled ${TITLED[format]} #0000` } })}`;
 
 export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Partial<Record<StationNo, number | null>> = {}): RoutinePayload {
   const exercises: RoutinePayload['routine']['exercises'] = [];
@@ -169,20 +185,26 @@ export interface SavedSet {
   weight_kg: number | null; rpe?: number | null;
 }
 export interface SavedExercise { exercise_template_id: string; title?: string; sets: SavedSet[] }
+/** What Hevy sent without a value that can be read. Absent if everything could be. */
+export type Unreadable = 'title' | 'description' | 'start_time' | 'created_at' | 'exercises';
 export interface SavedWorkout {
   id: string; title: string; description: string | null; start_time: string; end_time: string;
-  exercises: SavedExercise[];
+  exercises: SavedExercise[]; unreadable?: Unreadable[];
 }
 
 const SPORT_FIELDS = ['type', 'weight_kg', 'reps', 'distance_meters', 'duration_seconds', 'rpe'] as const;
-/** One set as text, in a fixed order. Weights to 10 g, so a harmless float does not look like an edit. */
-const setText = (s: SavedSet) => SPORT_FIELDS.map((k) => {
+/**
+ * One set as text, in a fixed order. For the history, weights count to 10 g: our loads are tenths of
+ * a kilo, so less than 5 g is a unit conversion or a float, never another plate. `perKg` is finer
+ * when the question is whether Hevy changed anything at all.
+ */
+const setText = (s: SavedSet, perKg = 100) => SPORT_FIELDS.map((k) => {
   const v = k === 'type' ? s.type ?? 'normal' : s[k] ?? null;
-  return v === null ? '-' : typeof v === 'number' ? String(Math.round(v * 100) / 100) : v;
+  return v === null ? '-' : typeof v === 'number' ? String(Math.round(v * perKg) / perKg) : v;
 }).join(',');
 /** Everything that describes the work: which exercises, in which order, and every set. Titles and notes are left out. */
 export const nativeText = (exercises: readonly SavedExercise[]) =>
-  exercises.map((e) => `${e.exercise_template_id}:${e.sets.map(setText).join('/')}`).join(';');
+  exercises.map((e) => `${e.exercise_template_id}:${e.sets.map((s) => setText(s)).join('/')}`).join(';');
 /** Goes into the marker when saving. If it differs when reading, the workout was edited. */
 export const nativeCheck = (exercises: readonly SavedExercise[]) => checksum(nativeText(exercises));
 
@@ -193,7 +215,17 @@ export type ReadBack =
   | { ok: false; why: 'unproven'; record: SessionRecord };
 
 /** An invalid date gives NaN, which is never close to anything. */
-const near = (a: string, seconds: number) => Math.abs(Date.parse(a) / 1000 - seconds) <= 1;
+const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+/**
+ * Which times differ by more than a second. A second is what Hevy could add or drop if it stored the
+ * instants in another way. The length is checked too: a start one second earlier and an end one
+ * second later are each within the margin, and together they are two seconds more of work.
+ */
+function timesChanged(w: SavedWorkout, startS: number, endS: number): ('start_time' | 'end_time' | 'duration')[] {
+  const start = Date.parse(w.start_time) / 1000, end = Date.parse(w.end_time) / 1000;
+  const moved = [...(near(start, startS) ? [] : ['start_time' as const]), ...(near(end, endS) ? [] : ['end_time' as const])];
+  return moved.length || near(end - start, endS - startS) ? moved : ['duration'];
+}
 
 /**
  * A marker counts only while the workout around it still says the same: same start, same length
@@ -204,18 +236,18 @@ export function readWorkout(w: SavedWorkout): ReadBack {
   const m = decodeMarker(w.description);
   if (!m.ok) return m;
   const r = m.record;
-  if (!near(w.start_time, r.startedAt) || !near(w.end_time, r.startedAt + elapsedS(r))) return { ok: false, why: 'contradicted' };
+  if (timesChanged(w, r.startedAt, r.startedAt + elapsedS(r)).length) return { ok: false, why: 'contradicted' };
   if (m.native === null) return { ok: false, why: 'unproven', record: r };
   return nativeCheck(w.exercises) === m.native ? { ok: true, record: r } : { ok: false, why: 'contradicted' };
 }
 
-/** Confirms that what Hevy returned is what was sent. Empty means identical. */
+/** Confirms that what Hevy returned is what was sent, with weights to the gram. Empty means identical. */
 export function verifySaved(sent: WorkoutPayload, got: SavedWorkout): string[] {
   const problems: string[] = [];
   const a = decodeMarker(sent.workout.description), b = readWorkout(got);
   if (got.description !== sent.workout.description) problems.push('description_changed');
   if (!a.ok || !b.ok || JSON.stringify(a.record) !== JSON.stringify(b.record)) problems.push('marker_not_recovered');
-  for (const k of ['start_time', 'end_time'] as const) if (!near(got[k], Date.parse(sent.workout[k]) / 1000)) problems.push(k);
+  problems.push(...timesChanged(got, Date.parse(sent.workout.start_time) / 1000, Date.parse(sent.workout.end_time) / 1000));
   if (got.exercises.length !== sent.workout.exercises.length) problems.push('exercise_count');
   sent.workout.exercises.forEach((e, i) => {
     const g = got.exercises[i];
@@ -223,7 +255,7 @@ export function verifySaved(sent: WorkoutPayload, got: SavedWorkout): string[] {
     if (g.exercise_template_id !== e.exercise_template_id) problems.push(`exercise_${i}`);
     if (g.sets.length !== e.sets.length) problems.push(`exercise_${i}_sets`);
     e.sets.forEach((s, j) => {
-      const was = setText(s).split(','), is = g.sets[j] && setText(g.sets[j]!).split(',');
+      const was = setText(s, 1000).split(','), is = g.sets[j] && setText(g.sets[j]!, 1000).split(',');
       if (is) SPORT_FIELDS.forEach((k, n) => { if (was[n] !== is[n]) problems.push(`exercise_${i}_${k}`); });
     });
   });

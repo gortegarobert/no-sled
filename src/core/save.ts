@@ -36,4 +36,4 @@ export function reduceSave(s: SaveState, e: SaveEvent): SaveState {
   }
 }
 /** Server answers that prove nothing was created. Anything else, "server" included, is an unknown outcome. */
-export const DEFINITE_REFUSALS = ['invalid', 'reauth', 'forbidden', 'routine_limit', 'rate_limited', 'other_account', 'too_old', 'conflict', 'register_down'] as const;
+export const DEFINITE_REFUSALS = ['invalid', 'reauth', 'forbidden', 'routine_limit', 'rate_limited', 'other_account', 'too_old', 'conflict', 'register_down', 'register_full'] as const;

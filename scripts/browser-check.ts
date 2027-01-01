@@ -14,6 +14,8 @@ import { startMock } from './mock-server.ts';
 import { open, type Flow } from './flow.ts';
 import { FLOWS } from './flows.ts';
 import { AUDIT } from './audit-flows.ts';
+import { REAUDIT } from './reaudit-flows.ts';
+import { REAUDIT2 } from './reaudit2-flows.ts';
 
 const WIDTHS = (process.env.WIDTHS ?? '320,390,430').split(',').map(Number);
 
@@ -41,7 +43,7 @@ const ua = await (await browser.newPage()).evaluate(() => navigator.userAgent);
 console.log(`Browser: ${/Edg\//.test(ua) ? 'Microsoft Edge' : 'Chrome'} ${browser.version()} (${which}) on ${process.platform} ${process.arch}. Hevy: simulated.`);
 
 const only = process.env.ONLY?.split(',');
-const flows = [...FLOWS, ...AUDIT].filter((f) => !only || only.some((o) => f.name.includes(o)));
+const flows = [...FLOWS, ...AUDIT, ...REAUDIT, ...REAUDIT2].filter((f) => !only || only.some((o) => f.name.includes(o)));
 const failures: string[] = [];
 async function run(f: Flow, width: number) {
   const w = await open(browser, width);
@@ -53,7 +55,7 @@ async function run(f: Flow, width: number) {
     console.log(`ok    ${width}  ${f.name}`);
   } catch (e) {
     failures.push(`${width}  ${f.name}`);
-    console.log(`FAIL  ${width}  ${f.name}\n        ${String(e instanceof Error ? e.message : e).split('\n').slice(0, 3).join('\n        ')}`);
+    console.log(`FAIL  ${width}  ${f.name}\n        ${String(e instanceof Error ? `${e.name}: ${e.message}` : e).split('\n').slice(0, 3).join('\n        ')}`);
   }
   await w.close();
 }

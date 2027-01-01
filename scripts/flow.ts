@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { startMock, type Site } from './mock-server.ts';
 
@@ -23,8 +24,11 @@ export async function open(browser: Browser, width: number, site?: Site): Promis
   };
 }
 
-/** Waits until a step shows this text. */
-export const until = (p: Page, id: string, text: RegExp) => p.locator(`#${id} [data-state]`).filter({ hasText: text }).waitFor();
+/** Waits until a step shows this text. If it never does, the failure says what it showed instead. */
+export async function until(p: Page, id: string, text: RegExp) {
+  const state = p.locator(`#${id} [data-state]`);
+  try { await state.filter({ hasText: text }).waitFor(); } catch { assert.fail(`${id} never said ${text}. It says "${await state.textContent()}"`); }
+}
 export const passed = async (p: Page, id: string) => /\bpass\b/.test((await p.locator(`#${id}`).getAttribute('class')) ?? '');
 export const stored = (p: Page) => p.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
 

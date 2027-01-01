@@ -22,11 +22,11 @@ A machine name has up to 24 capitals, digits and hyphens. Accents are dropped an
 
 ## The exercise check
 
-`native` covers the exercise ids, their order, and every set: type, weight, repetitions, distance, time and effort. Weight counts to 10 g. Titles, notes and supersets are left out, because they do not change the work. `custom_metric` is left out because none of our exercises use it.
+`native` covers the exercise ids, their order, and every set: type, weight, repetitions, distance, time and effort. Weights are rounded to 10 g. Our loads are tenths of a kilo, so a difference under 5 g is a unit conversion or a float, not an edit: 4 g more or less still reads as the same workout, and 6 g does not. Only the history has this margin. Right after saving, step 5 of `/check` compares to the gram, and reports those 4 g. Titles, notes and supersets are left out, because they do not change the work. `custom_metric` is left out because none of our exercises use it.
 
 ## Reading
 
-The marker is refused if it is missing, damaged, from an unknown version, or if a second one starts in the same text, even a cut one. It is also refused if the workout no longer says the same: another start, another length, an invalid date, or any change in the exercises. Then only Hevy's own data is shown, and the session is left out of every comparison.
+The marker is refused if it is missing, damaged, from an unknown version, or if a second one starts in the same text, even a cut one. It is also refused if the workout no longer says the same: a start, an end or a length that differs by more than a second, an invalid date, or any change in the exercises. The length has its own check, because a start one second earlier and an end one second later are two seconds more. Then only Hevy's own data is shown, and the session is left out of every comparison.
 
 A new title, a note in the description or a renamed exercise changes nothing.
 

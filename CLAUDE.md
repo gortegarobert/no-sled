@@ -41,4 +41,6 @@ Independent project, not affiliated with Hevy or HYROX.
 3. Never invent exercise IDs, Hevy API behaviour or sporting equivalences.
 4. Say what kind of test it was: simulated Hevy, automated browser, real Hevy account
    or physical phone. Never report one that was not run.
-5. Nobody pushes to `main` without a green `npm test`: `main` deploys by itself.
+5. `main` deploys by itself. While GitHub does not protect it, nobody pushes to it without the whole
+   battery green on their own machine: `npm test`, `npm run typecheck`, `npm run build`,
+   `npm run test:browser`, `npm run test:worker` and `npm run test:mutants -- --browser`.
