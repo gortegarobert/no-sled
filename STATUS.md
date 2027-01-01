@@ -11,6 +11,14 @@ Updated 1 January 2027.
 | E. Planner and AI | Not started |
 | F. Entry | Not started |
 
+## Deployment
+
+1 January 2027. Cloudflare Workers Builds is connected to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
+
+- Worker: `no-sled`
+- URL: https://no-sled.iap-enlace.workers.dev
+- First build: pending verification
+
 ## Test ledger
 
 | Kind | What | Result |
