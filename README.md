@@ -1,10 +1,12 @@
-# No Sled
+# Roxcost
 
-Train all eight stations with the gear you have. See what each station costs your next run.
+Train all eight stations with the gear you have. See what each one costs your next run.
 
-No Sled is an independent companion for [Hevy](https://www.hevyapp.com/). It builds a hybrid race simulation from the equipment in your gym, saves the finished session to your Hevy account, and compares whole blocks: station, transitions and the run that follows.
+Built by a sledless athlete.
 
-**Status:** development. The engine and the Hevy integration are written and tested against a simulated Hevy. They have not yet been run against a real account. See [STATUS.md](STATUS.md).
+Roxcost is an independent companion for [Hevy](https://www.hevyapp.com/). It builds a hybrid race simulation from the equipment in your gym, saves the finished session to your Hevy account, and compares whole blocks: station, transitions and the run that follows.
+
+**Status:** development. The engine and the Hevy integration are written and tested against a simulated Hevy. They have not yet been run against a real account. See [STATUS.md](STATUS.md). The repository, the Worker and the Hevy app keep the working name, no-sled.
 
 ## How it is built
 
@@ -12,7 +14,7 @@ No Sled is an independent companion for [Hevy](https://www.hevyapp.com/). It bui
 | --- | --- |
 | Rules, stations, planner, race clock, net blocks, marker | `src/core` (pure TypeScript, no network) |
 | Sign-in, encrypted session, Hevy requests | `src/worker` (Cloudflare Worker) |
-| Connection check and privacy page | `src/web` |
+| Home, connection check, privacy page and visual system | `src/web` |
 
 Training data stays in Hevy. The server only keeps a short register of writes, without training data, so that nothing is saved twice ([how](docs/SECURITY.md)). No runtime dependencies.
 
@@ -43,6 +45,7 @@ Then open `/check` and follow the six steps.
 ## Documents
 
 - [docs/AUDIT.md](docs/AUDIT.md): what the official sources say, and what they leave open
+- [docs/DESIGN.md](docs/DESIGN.md): brand, visual system and rules for new screens
 - [docs/ENGINE.md](docs/ENGINE.md): sport rules and design choices
 - [docs/MARKER.md](docs/MARKER.md): how a session is stored in a workout description
 - [docs/SECURITY.md](docs/SECURITY.md): sign-in, cookies, writes

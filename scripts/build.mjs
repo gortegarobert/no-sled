@@ -9,10 +9,17 @@ if (!contact) console.warn('site.json: no contact address yet. Required before a
 await build({ entryPoints: ['src/web/check.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, outdir: out });
 await build({ entryPoints: ['src/worker/index.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', external: ['cloudflare:workers'] });
 const safe = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// The example of the home page is calculated here by the engine, so the page needs no script.
+const { outputFiles } = await build({ entryPoints: ['src/web/example.ts'], bundle: true, format: 'esm', target: 'es2022', write: false });
+const { fill } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const values = { ...fill(), CONTACT: safe(contact || 'address pending') };
+const filled = (text) => text.replace(/\{\{(\w+)\}\}/g, (_, name) => { if (!(name in values)) throw new Error(`Nothing to put in {{${name}}}`); return values[name]; });
 for (const f of await readdir('src/web')) {
   if (!/\.(html|css)$/.test(f)) continue;
-  await writeFile(`${out}/${f}`, (await readFile(`src/web/${f}`, 'utf8')).replace('{{CONTACT}}', safe(contact || 'address pending')));
+  await writeFile(`${out}/${f}`, filled(await readFile(`src/web/${f}`, 'utf8')));
 }
+// Every component of docs/DESIGN.md in every state. Outside dist/public, so it is never deployed.
+await writeFile('dist/design-sample.html', filled(await readFile('src/design/sample.html', 'utf8')));
 // Nothing that belongs on the server may reach a public file.
 for (const f of await readdir(out)) {
   const text = await readFile(`${out}/${f}`, 'utf8');

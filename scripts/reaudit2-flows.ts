@@ -147,6 +147,41 @@ export const REAUDIT2: Flow[] = [
       await w.page.reload(); await until(w.page, 's1', /Connected/);
     }
   } },
+  // Found while the design was made, not in the re-audit: the same mistake in step 4.
+  { name: 'S4 after a good save and one without an answer, step 4 and the report speak only of the second', async run(w) {
+    await ready(w); await w.page.click('#save'); await until(w.page, 's5', /Identical/);
+    // Another workout, from another moment.
+    await w.page.fill('#when', new Date(Date.now() - 26 * 3_600_000).toISOString().slice(0, 16));
+    await fill(w.page, '84'); await confirm(w.page); w.site.mock.fault = 'drop_after';
+    await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
+    for (const when of ['before the reload', 'after the reload', 'after disconnecting and connecting again']) {
+      assert.equal(await passed(w.page, 's4'), false, `${when}: step 4 passed`);
+      assert.match(await w.page.locator('#s4 [data-state]').innerText(), /Pending verification/, `${when}: step 4`);
+      const said = await report(w.page), kept = await stored(w.page);
+      assert.match(said, /^s4: PENDING/m, `${when}: the report does not say that it is pending`);
+      assert.doesNotMatch(said, /Saved in Hevy|s[45]: PASS|^verify|marker_saved/m, `${when}: the report speaks of the first save`);
+      assert.equal(await passed(w.page, 's5'), false, `${when}: step 5 passed`);
+      assert.doesNotMatch(kept, /Saved in Hevy|\\"s[45]\\":\\"PASS|\\"verify|marker_saved/, `${when}: the first result is still stored`);
+      if (when === 'before the reload') { await w.page.reload(); await until(w.page, 's1', /Connected/); await button(w.page, 'Check in Hevy').waitFor(); }
+      else if (when === 'after the reload') { await disconnect(w.page); await connect(w); }
+    }
+    await button(w.page, 'Check in Hevy').click(); await until(w.page, 's5', /Identical/);
+    assert.match(await report(w.page), /^s4: PASS Found in Hevy/m); assert.doesNotMatch(await report(w.page), /PENDING/);
+  } },
+  { name: 'S4 a result of the first save that another version left stored is not told as the second', async run(w) {
+    await ready(w); w.site.mock.fault = 'drop_after'; await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
+    await w.page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('ns_check.'))!, v = JSON.parse(localStorage.getItem(k)!); Object.assign(v.report, { s4: 'PASS Saved in Hevy', s5: 'PASS Identical after reading it back', verify: 'identical' }); localStorage.setItem(k, JSON.stringify(v)); });
+    await w.page.reload(); await button(w.page, 'Check in Hevy').waitFor();
+    for (const id of ['s4', 's5']) assert.equal(await passed(w.page, id), false, id);
+    assert.match(await report(w.page), /^s4: PENDING/m); assert.doesNotMatch(await report(w.page), /Saved in Hevy|Identical|identical/);
+  } },
+  { name: 'S4 a save without an answer in another tab takes back what step 4 says here', async run(w) {
+    await ready(w); await w.page.click('#save'); await until(w.page, 's5', /Identical/);
+    const two = await secondTab(w); await catalogue(two); await fill(two, '84'); await confirm(two);
+    w.site.mock.fault = 'drop_after'; await two.click('#save'); await until(two, 's4', /Pending/); w.site.mock.fault = null; await settle(w.page);
+    for (const id of ['s4', 's5']) assert.equal(await passed(w.page, id), false, id);
+    await until(w.page, 's4', /Pending verification/); assert.match(await report(w.page), /^s4: PENDING/m);
+  } },
   { name: 'M5 a save made in another tab takes back what step 6 says here', async run(w) {
     await counted(w); const two = await secondTab(w);
     for (const p of [w.page, two]) assert.equal(await passed(p, 's6'), true);
