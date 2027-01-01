@@ -73,8 +73,9 @@ The OAuth app "No Sled" exists, created with a free Hevy account.
 Cloudflare Workers Builds deploys every push to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
 
 - Worker `no-sled`: https://no-sled.iap-enlace.workers.dev
-- Last deployment verified: commit `844343c`, Cloudflare version `0c37b4a8`. **The corrections are not verified in production yet**
-- The first deploy of the corrections creates the Durable Object class `WriteLedger`. Cloudflare cannot go back to an earlier version after that: a mistake is corrected with a new commit
+- Last deployment verified: commit `08e8db5`, Cloudflare version `66682eb5`, 1 January 2027. `/check` and `/privacy` load with the corrected code, and `/check` says "Not connected". Nobody has signed in or saved anything there since
+- That deploy included the Durable Object class `WriteLedger`. Cloudflare accepted it, but the register has not been used in production yet: it starts with the first save
+- Cloudflare cannot go back to a version from before that deploy. A mistake is corrected with a new commit
 - Secrets present by name: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `SESSION_KEY`
 - Workers logs, traces and issues: off
 
