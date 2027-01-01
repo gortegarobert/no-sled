@@ -1,13 +1,35 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No Sled</title><link rel="stylesheet" href="/app.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0c0d0c">
+<title>Roxcost</title><link rel="stylesheet" href="/app.css">
+<meta name="description" content="Train all eight stations with the gear you have. See what each one costs your next run.">
 </head>
 <body><main>
-<h1>No Sled</h1>
-<p class="lead">Train all eight stations with the gear you have. See what each station costs your next run.</p>
-<p>This is a development build. The only working page is the Hevy connection check.</p>
-<p><a class="button" href="/check">Open the connection check</a></p>
-<p class="small"><a href="/privacy">Privacy</a>. Independent project. Not affiliated with, endorsed by or sponsored by Hevy or HYROX.</p>
-</main></body></html>
+<div class="bib"><h1>Roxcost</h1><p>Built by a sledless athlete.</p></div>
+<p class="tagline">Train all eight stations with the gear you have. See what each one costs your next run.</p>
+<p>For Hevy athletes who train for hybrid races in a gym without all the kit.</p>
+
+<section><h2>Stations charge the next run</h2>
+{{COST}}
+<p class="small">One block of tape is one second. The line is the session before: left of it is faster, right of it is slower. Calculated by the Roxcost engine from two sample sessions on the same treadmill at the same level, a week apart. Not a real athlete.</p></section>
+
+<section><h2>What it does with Hevy</h2>
+<ul>
+<li><b>Reads</b> your exercise list and your past sets.</li>
+<li><b>Saves</b> a block you finished as a private workout, only when you confirm it.</li>
+<li><b>Leaves</b> your training data in your own Hevy account.</li>
+</ul></section>
+
+<section><h2>What works today</h2>
+<p>Roxcost is in development. The only part you can use is the Hevy connection check: six steps with your own account.</p></section>
+
+<section><h2>The eight stations</h2>
+<p>In race order, at full race distance. A 1,000 m run comes before each one.</p>
+{{LANES}}</section>
+
+<div class="actionbar"><a class="button" href="/check">Open the connection check</a></div>
+</main>
+<footer class="foot"><nav aria-label="Pages"><a href="/check">Connection check</a><a href="/privacy">Privacy</a></nav>
+<p>Independent project. Not affiliated with, endorsed by or sponsored by Hevy or HYROX.</p></footer>
+</body></html>

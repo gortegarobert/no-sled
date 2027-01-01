@@ -68,7 +68,7 @@ function note(k: string, v: unknown) { update((x) => ({ report: { ...x.report, [
 function drawReport() {
   // The tick shows what the report says, so it cannot outlive the save that it was about.
   field('private').checked = String(kept.report.private_seen_in_hevy ?? '').startsWith('yes');
-  $('report').textContent = ['No Sled connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n');
+  $('report').textContent = ['Roxcost connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n');
 }
 function paint(step: Step, ok: boolean | null, text: string) {
   const s = $(step);
@@ -202,7 +202,7 @@ async function readCatalogue() {
     found['code' in r ? r.code : 'run'] = r.m.exact ? `= ${r.m.exact.title} (${r.m.exact.type})` : standard.length ? `? ${standard.slice(0, 3).map((t) => `${t.title} (${t.type})`).join(' / ')}` : 'none';
   }
   note('matches', found);
-  const box = document.createElement('details'); box.append(el('summary', `${rows.filter((r) => r.m.exact).length} of ${rows.length} No Sled exercises match by name`), list);
+  const box = document.createElement('details'); box.append(el('summary', `${rows.filter((r) => r.m.exact).length} of ${rows.length} Roxcost exercises match by name`), list);
   $('matches').replaceChildren(box);
   const sorted = all.slice().sort((a, b) => a.title.localeCompare(b.title));
   $('historyPick').replaceChildren(...sorted.filter((t) => t.type === 'weight_reps').map((t) => option(t.id, t.title)));

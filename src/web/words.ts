@@ -9,10 +9,10 @@ export const WORDS: Record<string, string> = {
   routine_limit: 'Your Hevy account has no room for another routine. Nothing was saved.',
   invalid: 'Hevy did not accept this data. Nothing was saved.',
   other_account: 'This is a different Hevy account from the one that started. Nothing was saved.',
-  too_old: 'This workout is more than 30 days old, so No Sled cannot save it. Nothing was sent.',
+  too_old: 'This workout is more than 30 days old, so Roxcost cannot save it. Nothing was sent.',
   conflict: 'This save does not match the one that was started. Nothing was sent. Preview it again.',
   register_down: 'We could not check whether this was already saved, so nothing was sent. Try again in a moment.',
-  register_full: 'No Sled already has as many saves on record as it can keep for this account, so nothing was sent. Each record is deleted 40 days after it last changed.',
+  register_full: 'Roxcost already has as many saves on record as it can keep for this account, so nothing was sent. Each record is deleted 40 days after it last changed.',
 };
 
 /** What the athlete reads when a read fails. It says nothing about any save, because a read cannot know. */

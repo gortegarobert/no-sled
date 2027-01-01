@@ -1,38 +1,185 @@
-:root{color-scheme:dark;--bg:#101312;--panel:#191e1c;--line:#333b38;--ink:#f3f6f4;--dim:#aab5b0;--go:#d8ff3e;--good:#7be0a4;--bad:#ff8f7a}
+/* Roxcost. Rules of use: docs/DESIGN.md. Every component in every state: dist/design-sample.html.
+   Pages have no styles of their own. What a screen needs is a token or a component of this file. */
+
+/* ------------------------------------------------------------------ tokens */
+:root{
+  color-scheme:dark;
+  --box:#0c0d0c;      /* the floor: every background */
+  --mat:#191b19;      /* fields and raw text */
+  --line:#3d413d;     /* divisions. Never the only edge of a control */
+  --edge:#868b85;     /* edges of controls: 3:1 or more on box and mat */
+  --dim:#b9b8ae;      /* secondary text */
+  --bone:#f2eee3;     /* text, and what is done */
+  --volt:#c9ff1f;     /* the accent: what to do now, and what it cost. Nothing else */
+  --amber:#ffb224;    /* we do not know yet */
+  --red:#ff6a55;      /* refused or failed */
+  --display:"Avenir Next Condensed",Bahnschrift,"Roboto Condensed",sans-serif-condensed,"Arial Narrow",system-ui,sans-serif;
+  --text:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,Consolas,monospace;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;
+  --tap:48px;         /* smallest target */
+  --press:60px;       /* main action */
+  --radius:4px;       /* what can be touched. Everything else is square, like tape */
+  --hazard:repeating-linear-gradient(-45deg,var(--amber) 0 10px,var(--box) 10px 20px);
+  --strip:0px;        /* height of what is fixed at the top */
+}
+
+/* ------------------------------------------------------------------ base */
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:34px;line-height:1.1;margin:8px 0;letter-spacing:-.02em}
-h2{font-size:21px;line-height:1.25;margin:0 0 8px;display:flex;gap:12px;align-items:center}
-h3{font-size:17px;margin:20px 0 8px}
-.lead{color:var(--dim);margin:0 0 24px}
-.small{font-size:14px;color:var(--dim)}
-a{color:var(--go)}
-section{border-top:1px solid var(--line);padding:24px 0}
-.n{flex:none;width:32px;height:32px;border:2px solid var(--line);border-radius:50%;display:grid;place-items:center;font-size:16px}
-section.pass .n{background:var(--good);border-color:var(--good);color:#06180d}
-section.fail .n{background:var(--bad);border-color:var(--bad);color:#2b0700}
-.state:empty{display:none}
-.state{margin:0 0 12px;font-weight:600}
-.pass .state{color:var(--good)}.fail .state{color:var(--bad)}
-button,.button{display:inline-block;min-height:52px;padding:13px 22px;border:0;border-radius:8px;background:var(--go);color:#111;font:700 17px/26px system-ui,sans-serif;text-decoration:none;cursor:pointer}
-button:disabled{background:var(--line);color:var(--dim);cursor:not-allowed}
-.quiet{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
-:focus-visible{outline:3px solid var(--go);outline-offset:3px}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-label{display:block;margin:0 0 14px;color:var(--dim);font-size:15px}
-input,select{display:block;width:100%;min-width:0;min-height:50px;margin-top:5px;padding:10px 12px;background:var(--panel);color:var(--ink);border:1px solid #66716c;border-radius:8px;font:17px system-ui,sans-serif}
-.check{display:flex;gap:12px;align-items:center;color:var(--ink);font-size:17px}
-.check input{width:26px;height:26px;min-height:0;margin:0;flex:none;accent-color:var(--go)}
-fieldset{border:0;padding:0;margin:0 0 4px}legend{padding:0;margin-bottom:8px;font-weight:600}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
-.four{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end}
-@media(max-width:480px){.four{grid-template-columns:1fr 1fr}.wide{grid-template-columns:1fr;gap:0}}
-#matches:not(:empty),#historyOut:not(:empty),#saveOut:not(:empty),#verifyOut:not(:empty),#recoverOut:not(:empty){margin-top:14px}
-summary{cursor:pointer;padding:10px 0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:14px;border-radius:8px;font:14px/1.5 ui-monospace,monospace}
-ul{padding-left:20px}li{margin:4px 0}
-.list{list-style:none;padding:0}.list li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0;margin:0}
-.list b{font-weight:600}.list span{color:var(--dim);text-align:right}
-#notice:not(:empty){padding:14px;border-radius:8px;background:var(--panel);margin-bottom:16px}
+html{scroll-padding:calc(var(--strip) + var(--s4)) 0 160px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html:has(.strip){--strip:52px}
+body{margin:0;background:var(--box);color:var(--bone);font:17px/1.5 var(--text);font-variant-numeric:tabular-nums}
+main,.head,.foot{max-width:640px;margin:0 auto;padding-inline:var(--s4)}
+main{padding-bottom:var(--s5)}
+h1,h2,.tagline{text-wrap:balance}
+h1,h2,.brand,.lane,.n,.tagline{font-family:var(--display);font-stretch:75%}
+h1{font-size:44px;font-weight:700;line-height:1;margin:var(--s4) 0 var(--s2)}
+h2{font-size:28px;font-weight:700;line-height:1.1;margin:0 0 var(--s3)}
+h3{font-size:19px;margin:var(--s5) 0 var(--s2)}
+p{margin:0 0 var(--s4)}
+section{border-top:1px solid var(--line);padding:var(--s5) 0}
+ul{padding-left:20px;margin:0 0 var(--s4)}li{margin:var(--s2) 0}
+a{color:var(--bone);text-decoration-thickness:2px;text-underline-offset:4px}
+.lead{color:var(--dim);margin-bottom:var(--s3)}
+.small{font-size:15px;color:var(--dim)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.row{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:center}
+.row:last-child{margin-bottom:0}
+:focus-visible,input:focus-within,select:focus{outline:3px solid var(--volt);outline-offset:3px}
 [hidden]{display:none!important}
+
+/* ------------------------------------------------------------------ header, footer, bib */
+.head{display:flex;justify-content:space-between;align-items:center;min-height:56px}
+.head a,.foot nav a{display:inline-flex;align-items:center;min-height:var(--tap)}
+.brand{font-size:26px;font-weight:700;text-decoration:none}
+.foot{border-top:1px solid var(--line);padding-block:var(--s3) var(--s6);font-size:15px;color:var(--dim)}
+.foot nav{display:flex;gap:var(--s5);margin-bottom:var(--s2)}
+.bib{background:var(--bone);color:var(--box);margin:0 calc(-1*var(--s4)) var(--s4);padding:var(--s4)}
+.bib h1{font-size:clamp(68px,24vw,124px);line-height:.8;letter-spacing:-.02em;margin:var(--s2) 0 var(--s3)}
+.bib p{font-weight:600;margin:0}
+.tagline{font-size:28px;font-weight:600;line-height:1.15;margin-bottom:var(--s3)}
+
+/* ------------------------------------------------------------------ buttons. Only one is filled at a time */
+button,.button{display:inline-flex;align-items:center;justify-content:center;min-height:var(--press);padding:var(--s3) var(--s5);border:2px solid var(--fill-edge,var(--volt));border-radius:var(--radius);background:var(--fill,var(--volt));color:var(--on-fill,var(--box));font:700 19px/1.2 var(--text);text-align:center;text-decoration:none;cursor:pointer;touch-action:manipulation}
+button:active,.button:active{transform:translateY(2px)}
+.quiet{background:transparent;color:var(--bone);border-color:var(--edge)}
+.danger{background:transparent;color:var(--red);border-color:var(--red)}
+button:disabled{background:transparent;color:var(--dim);border:2px dashed var(--edge);cursor:not-allowed;transform:none}
+
+/* ------------------------------------------------------------------ fields */
+label{display:block;margin:0 0 var(--s4);color:var(--dim);font-size:16px}
+input,select{display:block;width:100%;min-width:0;min-height:56px;margin-top:var(--s1);padding:var(--s2) var(--s3);background:var(--mat);color:var(--bone);border:2px solid var(--edge);border-radius:var(--radius);font:600 19px var(--text);font-variant-numeric:tabular-nums}
+::placeholder{color:var(--dim);font-weight:400;opacity:1}
+input:user-invalid,select:user-invalid{border-color:var(--red)}
+fieldset{border:0;padding:0;margin:0 0 var(--s1);min-width:0}legend{padding:0;margin-bottom:var(--s2);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);align-items:end}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3);align-items:end}
+@media(max-width:480px){.four{grid-template-columns:1fr 1fr}.wide{grid-template-columns:1fr;gap:0}}
+.check{display:flex;gap:var(--s3);align-items:center;min-height:var(--tap);color:var(--bone);font-size:18px;font-weight:600}
+.check input,.choice input{width:30px;height:30px;min-height:0;margin:0;flex:none;accent-color:var(--volt)}
+.choice{display:flex;gap:var(--s3);align-items:center;min-height:var(--press);margin:0 0 var(--s2);padding:var(--s2) var(--s3);border:2px solid var(--edge);border-radius:var(--radius);color:var(--bone);font-size:18px;font-weight:600}
+.choice:has(:checked){border-color:var(--bone);background:var(--mat)}
+
+/* ------------------------------------------------------------------ action bar: the main action, under the thumb */
+.actionbar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:0 var(--s3);margin:0 calc(-1*var(--s4));padding:var(--s3) var(--s4);background:var(--box);border-top:2px solid var(--line)}
+.actionbar>button,.actionbar>.button{flex:1;padding-inline:var(--s2)}
+.actionbar>.check{flex:1 0 100%;margin-bottom:var(--s2)}
+
+/* ------------------------------------------------------------------ notices. Each one has its own sign, never only a colour */
+.notice{display:flex;gap:var(--s3);margin:0 0 var(--s4);padding:var(--s3) 0;border-block:2px solid var(--tone,var(--bone));font-weight:600}
+.notice::before{content:"\2713";color:var(--tone,var(--bone));font-weight:800}
+.notice.warn{--tone:var(--amber)}.notice.warn::before{content:"!"}
+.notice.error{--tone:var(--red)}.notice.error::before{content:"\2715"}
+.notice:empty{display:none}
+
+/* ------------------------------------------------------------------ steps
+   The page script only sets .pass and .fail. Which step is the current one is worked out here:
+   the first that has not passed, or the one with a preview open or a save without a clear answer. */
+:where(.step){--now:none;--fill:transparent;--fill-edge:var(--edge);--on-fill:var(--bone)}
+.step h2{font-size:25px;display:flex;gap:var(--s3);align-items:center}
+.n{flex:none;width:44px;height:44px;border:2px solid var(--edge);display:grid;place-items:center;font-size:30px;line-height:1}
+.step .now{display:var(--now);margin-left:auto;padding:3px var(--s2);background:var(--volt);color:var(--box);font:800 15px/1.3 var(--text)}
+.state{margin:0 0 var(--s3);font-weight:700}
+.state:empty{display:none}
+.pass .n{background:var(--bone);border-color:var(--bone);color:var(--box)}
+.pass .state::before{content:"\2713\00a0"}
+.fail .n{background:var(--red);border-color:var(--red);color:var(--box)}
+.fail .state{color:var(--red)}.fail .state::before{content:"\2715\00a0"}
+:where(.step:not(.pass):not(.step:not(.pass) ~ .step)){--now:block;--fill:var(--volt);--fill-edge:var(--volt);--on-fill:var(--box)}
+:where(.steps:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))) .step{--now:none;--fill:transparent;--fill-edge:var(--edge);--on-fill:var(--bone)}
+:where(.steps) .step.pass ~ .step:not(.pass):has(form:focus-within),
+.step:has(.preview:not([hidden]),.save>p:not(.row)){--now:block;--fill:var(--volt);--fill-edge:var(--volt);--on-fill:var(--box)}
+
+/* ------------------------------------------------------------------ save: on its way, no clear answer, or done
+   Without a clear answer it is neither a success nor a refusal, whatever the step said before. */
+.save{margin-top:var(--s4)}.save:empty{display:none}
+.save>p:not(.row){font-weight:700}
+.save:has(>p:not(.row)){border-top:12px solid;border-image:var(--hazard) 12;padding-top:var(--s4)}
+.step:has(.save>p:not(.row)) .n{background:var(--amber);border-color:var(--amber);color:var(--box)}
+.step:has(.save>p:not(.row)) .state{color:var(--amber)}
+.step:has(.save>p:not(.row)) .state::before{content:"?\00a0"}
+.step.pass:has(.save>p:not(.row)) .state,.step.fail:has(.save>p:not(.row)) .state{display:none}
+
+/* ------------------------------------------------------------------ strip: all the steps, always in sight */
+.strip{position:sticky;top:0;z-index:3;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--s1);margin:0 calc(-1*var(--s4));padding:2px var(--s4);background:var(--box)}
+.strip a{display:flex;align-items:center;justify-content:center;min-height:var(--tap);border-bottom:6px solid var(--line);color:var(--dim);font:700 20px var(--text);text-decoration:none}
+.strip a:focus-visible{outline-offset:-3px}
+.steps:has(#s1.pass) [href="#s1"],.steps:has(#s2.pass) [href="#s2"],.steps:has(#s3.pass) [href="#s3"],.steps:has(#s4.pass) [href="#s4"],.steps:has(#s5.pass) [href="#s5"],.steps:has(#s6.pass) [href="#s6"]{color:var(--bone);border-color:var(--bone)}
+.steps:has(#s1.pass) [href="#s1"]::after,.steps:has(#s2.pass) [href="#s2"]::after,.steps:has(#s3.pass) [href="#s3"]::after,.steps:has(#s4.pass) [href="#s4"]::after,.steps:has(#s5.pass) [href="#s5"]::after,.steps:has(#s6.pass) [href="#s6"]::after{content:"\2713"}
+.steps:has(#s1.fail) [href="#s1"]::after,.steps:has(#s2.fail) [href="#s2"]::after,.steps:has(#s3.fail) [href="#s3"]::after,.steps:has(#s4.fail) [href="#s4"]::after,.steps:has(#s5.fail) [href="#s5"]::after,.steps:has(#s6.fail) [href="#s6"]::after{content:"\2715"}
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1:not(.pass)) [href="#s1"],
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1.pass ~ #s2:not(.pass)) [href="#s2"],
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1.pass ~ #s2.pass ~ #s3:not(.pass)) [href="#s3"],
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1.pass ~ #s2.pass ~ #s3.pass ~ #s4:not(.pass)) [href="#s4"],
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1.pass ~ #s2.pass ~ #s3.pass ~ #s4.pass ~ #s5:not(.pass)) [href="#s5"],
+.steps:not(:has(.step.pass ~ .step:not(.pass) form:focus-within,.preview:not([hidden]),.save>p:not(.row))):has(#s1.pass ~ #s2.pass ~ #s3.pass ~ #s4.pass ~ #s5.pass ~ #s6:not(.pass)) [href="#s6"],
+.steps:has(:where(#s1.pass ~ #s4:not(.pass) form:focus-within),#s4 .preview:not([hidden])) [href="#s4"]{background:var(--volt);border-color:var(--volt);color:var(--box)}
+.steps.steps.steps:has(#s1.fail) [href="#s1"],.steps.steps.steps:has(#s2.fail) [href="#s2"],.steps.steps.steps:has(#s3.fail) [href="#s3"],.steps.steps.steps:has(#s4.fail) [href="#s4"],.steps.steps.steps:has(#s5.fail) [href="#s5"],.steps.steps.steps:has(#s6.fail) [href="#s6"]{background:var(--red);border-color:var(--red);color:var(--box)}
+.steps.steps.steps:has(#s4 .save>p:not(.row)) [href="#s4"]{background:var(--amber);border-color:var(--amber);color:var(--box)}
+.steps.steps:has(#s4 .save>p:not(.row)) [href="#s4"]::after{content:"?"}
+
+/* ------------------------------------------------------------------ preview, results and report */
+.to-preview{display:none}
+form:has(+ .preview:not([hidden])) .to-preview{display:inline-flex}
+/* While a preview waits, or a save has no clear answer, another preview is not the next thing to do. */
+form:has(+ .preview:not([hidden])) [type=submit],form:has(~ .save>p:not(.row)) [type=submit]{background:transparent;color:var(--bone);border-color:var(--edge)}
+.out:not(:empty){margin-top:var(--s4)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 var(--s4);background:var(--mat);padding:var(--s3);font:15px/1.5 var(--mono)}
+summary{cursor:pointer;min-height:var(--tap);padding:var(--s3) 0;font-weight:600}
+.list{list-style:none;padding:0}.list li{display:flex;justify-content:space-between;gap:var(--s3);border-bottom:1px solid var(--line);padding:var(--s2) 0;margin:0}
+.list span{color:var(--dim);text-align:right;overflow-wrap:anywhere;min-width:0}
+.report{--fill:transparent;--fill-edge:var(--edge);--on-fill:var(--bone)}
+
+/* ------------------------------------------------------------------ lanes 01 to 08 */
+.lanes{list-style:none;margin:0;padding:0}
+.lane{display:flex;align-items:center;gap:var(--s3);margin:0;min-height:var(--press);border-bottom:1px solid var(--line);font-size:24px;line-height:1.1}
+.lane b{flex:1;font-weight:600}
+.lane .num{font-size:20px;color:var(--dim);white-space:nowrap}
+.lane-n{flex:none;width:52px;font-size:38px;font-weight:700;line-height:1;color:var(--dim)}
+.lane.now .lane-n{background:var(--bone);color:var(--box);text-align:center;padding:6px 0 4px}
+.lane.done{color:var(--dim)}.lane.done .lane-n::after{content:"\2713";font:700 16px var(--text);vertical-align:top}
+
+/* ------------------------------------------------------------------ cost: a station and the run that pays for it */
+.cost{margin-bottom:var(--s4)}
+.cost .lane{border:0;min-height:var(--tap)}
+.cost p{margin:0}
+.cost-row,.cost-net{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:var(--s1) var(--s3);padding-top:var(--s3)}
+.cost-row b{font-size:30px;line-height:1.1}
+.cost .was{color:var(--dim);font-size:16px;white-space:nowrap}
+.cost-net b{margin-right:var(--s1);font-size:64px;line-height:1;letter-spacing:-.03em}
+.cost-net span{font-size:20px;font-weight:700}
+.cost-net.slower b{color:var(--volt)}
+.tape{grid-column:1/-1;display:block;width:100%;height:28px}
+.tape .gain{fill:var(--box);stroke:var(--bone);stroke-width:2;vector-effect:non-scaling-stroke}
+.tape .back,.tape .line{fill:var(--bone)}
+.tape .charge{fill:var(--volt)}
+
+/* ------------------------------------------------------------------ race clock */
+.clock{font:700 clamp(88px,32vw,176px)/.9 var(--text);letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin:0}
+
+/* ------------------------------------------------------------------ documents */
+.doc h2{margin-top:var(--s6)}
+.doc li{margin:var(--s3) 0}
+.fact{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-block:2px solid var(--bone);overflow-wrap:anywhere}
+
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}

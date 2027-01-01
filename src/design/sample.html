@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roxcost components</title><link rel="stylesheet" href="public/app.css">
+</head>
+<body>
+<header class="head"><a class="brand" href="#">Roxcost</a><a href="#">Link</a></header>
+<main>
+<h1>Components</h1>
+<p class="lead">Every piece in every state, for whoever builds the next screen. It is not deployed. Rules: docs/DESIGN.md.</p>
+
+<section><h2>Buttons</h2>
+<p class="row"><button>Primary</button><button class="quiet">Secondary</button><button class="danger">Danger</button><button disabled>Disabled</button></p></section>
+
+<section><h2>Fields and choices</h2>
+<div class="two"><label>Number<input type="number" inputmode="decimal" value="62.5"></label><label>Select<select><option>Treadmill</option></select></label></div>
+<label class="check"><input type="checkbox" checked>Confirmation</label>
+<fieldset><legend>One of several</legend><label class="choice"><input type="radio" name="c" checked>Chosen</label><label class="choice"><input type="radio" name="c">Not chosen</label></fieldset></section>
+
+<section><h2>Notices</h2>
+<p class="notice">Success: it is done.</p><p class="notice warn">Warning: something needs you.</p><p class="notice error">Error: it was refused.</p></section>
+
+<div class="steps">
+<section class="step pass"><h2><span class="n">1</span><span>Done</span><span class="now">Now</span></h2><p class="state">What happened</p><button>Do it again</button></section>
+<section class="step"><h2><span class="n">2</span><span>Current</span><span class="now">Now</span></h2><button>Main action</button></section>
+<section class="step"><h2><span class="n">3</span><span>To do</span><span class="now">Now</span></h2><button>Later action</button></section>
+<section class="step fail"><h2><span class="n">4</span><span>Refused</span><span class="now">Now</span></h2><p class="state">Why it failed</p></section></div>
+
+<div class="steps"><section class="step"><h2><span class="n">5</span><span>Save without an answer</span><span class="now">Now</span></h2><p class="state">Pending verification</p>
+<div class="save"><p>We do not know yet.</p><p class="row"><button>Check</button><button class="quiet">Stop checking</button></p></div></section></div>
+
+<section><h2>Lanes</h2>{{LANES_SAMPLE}}</section>
+<section><h2>Cost</h2>{{COST}}</section>
+<section><h2>Race clock</h2><p class="clock">00:00</p></section>
+<section class="report"><h2>Report</h2><pre>key: value</pre><button>Copy report</button></section>
+<div class="actionbar"><button>Main action of the screen</button></div>
+</main>
+<footer class="foot"><nav aria-label="Pages"><a href="#">Link</a></nav><p>Footer.</p></footer>
+</body></html>
