@@ -7,7 +7,7 @@ await mkdir(out, { recursive: true });
 const { contact } = JSON.parse(await readFile('site.json', 'utf8'));
 if (!contact) console.warn('site.json: no contact address yet. Required before anyone else connects.');
 await build({ entryPoints: ['src/web/check.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, outdir: out });
-await build({ entryPoints: ['src/worker/index.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js' });
+await build({ entryPoints: ['src/worker/index.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', external: ['cloudflare:workers'] });
 const safe = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 for (const f of await readdir('src/web')) {
   if (!/\.(html|css)$/.test(f)) continue;

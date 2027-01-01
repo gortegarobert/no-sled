@@ -31,12 +31,25 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 
 1. **Hevy Pro.** Terms, clause 4, say Pro is required to create an integration. The Labs rules say it is not required during the competition. Only creating the app will settle it.
 2. **Created workout.** The reference shows an array in the response for workouts and an object for routines. The client accepts both.
-3. **No idempotency key.** Exactly-once saving cannot be promised.
+3. **No idempotency key.** The server keeps its own register of writes and looks in Hevy before any retry (see SECURITY.md).
 4. **Privacy cannot be read back.** `is_private` is not in the workout response, so a person has to check it in Hevy.
 5. **Description length.** No limit is documented. A full session uses about 1,000 characters.
 6. **Error body.** Only 400 and the routine 403 are documented for writes. 401, 429 and 5xx handling follows HTTP convention.
-7. **Order of `GET /v1/workouts`.** Not documented. Recovery reads the first three pages.
+7. **Order of `GET /v1/workouts`.** Not documented. A search reads every page and compares with `GET /v1/workouts/count`. That the count matches the list is documented by name only, and has to be seen with a real account: if it does not, a negative search will never be conclusive, and a lost save will stay pending.
 8. **Exercise names.** The catalogue is only visible after connecting. Titles in `stations.ts` are search hints and may not exist.
 9. **Shared IP.** Hevy counts requests per IP. Workers may share outgoing addresses with other customers, so a 429 that is not ours is possible.
 10. **Freeing a slot.** It is not stated whether a disconnected account still counts towards the 10.
 11. **Roxzone.** The Singles rulebook does not define how to time it. Our convention is our own and is labelled that way.
+12. **Which limit was reached.** A 429 does not say whether it is the 5 minute window or the 24 hour one, so the page names both.
+13. **Values that come back changed.** If Hevy rounds weights to more than 10 g, or changes times or sets on its own, every saved session would read as edited. Gate B shows it in step 5, field by field.
+
+## Added on 1 January 2027, after the external audit
+
+| Topic | Finding | Source |
+| --- | --- | --- |
+| Workout count | `GET /v1/workouts/count` returns `workout_count`. Covered by `modify-workout` | docs |
+| Changes since a date | `GET /v1/workouts/events` lists updates and deletions since a date. It could shorten a search. Not used: it does not say that new workouts are included | docs |
+| Limits | Fixed windows that start with the first request | rate-limits |
+| Durable Objects on Workers Free | SQLite only. 100,000 requests, 5 million rows read and 100,000 rows written a day, 5 GB | Cloudflare pricing |
+| Outgoing requests | 50 external per request. Cloudflare services have a separate limit of 1,000 | Cloudflare limits |
+| Declaring the class | `exports` in `wrangler.jsonc`, applied by `wrangler deploy`. A version from before cannot be restored afterwards | Cloudflare docs |

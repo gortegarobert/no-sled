@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createApp, type Env } from '../src/worker/app.ts';
 import { MockHevy } from './mock-hevy.ts';
+import { LocalLedger } from './ledger.ts';
 import { MAPPING, session } from './helpers.ts';
 
 export const ORIGIN = 'https://no-sled.example';
@@ -12,9 +13,10 @@ export class Browser {
   seen: string[] = [];
   time = Date.parse('2027-01-08T12:00:00Z');
   env: Env;
+  ledger = new LocalLedger();
   app;
   constructor(readonly mock = new MockHevy()) {
-    this.env = { HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'k'.repeat(48), ASSETS: { fetch: async () => new Response('<html>page</html>') } };
+    this.env = { HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'k'.repeat(48), ASSETS: { fetch: async () => new Response('<html>page</html>') }, LEDGER: this.ledger };
     mock.now = () => this.time;
     this.app = createApp({ fetch: mock.fetch, now: () => this.time });
   }

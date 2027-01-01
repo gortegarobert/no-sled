@@ -24,11 +24,13 @@ export async function open<T>(secret: string, purpose: string, token: string): P
     return JSON.parse(dec.decode(pt)) as T;
   } catch { return null; }
 }
-/** A stable tag that lets the browser check "same account" without learning the Hevy user id. */
-export async function accountTag(secret: string, userId: string): Promise<string> {
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await derive(secret, 'account', 'sign'), enc.encode(userId)));
-  return b64(mac.slice(0, 12));
+/** A keyed one-way tag. Each purpose has its own key, so tags of different purposes cannot be linked. */
+export async function tag(secret: string, purpose: string, text: string, bytes: number): Promise<string> {
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await derive(secret, purpose, 'sign'), enc.encode(text)));
+  return b64(mac.slice(0, bytes));
 }
+/** A stable tag that lets the browser check "same account" without learning the Hevy user id. */
+export const accountTag = (secret: string, userId: string) => tag(secret, 'account', userId, 12);
 export function sameText(a: string, b: string): boolean {
   const x = enc.encode(a), y = enc.encode(b);
   let d = x.length ^ y.length;

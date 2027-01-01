@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { createApp, type Env } from '../src/worker/app.ts';
+import { LocalLedger } from '../test/ledger.ts';
 import { MockHevy } from '../test/mock-hevy.ts';
 
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript' };
@@ -38,6 +39,7 @@ export async function startMock({ port = 0, realSignIn = false } = {}) {
       if (!/^\/[\w.-]+$/.test(p)) return new Response('Not found', { status: 404 });
       try { return new Response(await readFile(`dist/public${p}`), { headers: { 'content-type': TYPES[p.split('.').pop()!] ?? 'text/plain' } }); } catch { return new Response('Not found', { status: 404 }); }
     } },
+    LEDGER: new LocalLedger(),
   };
   const app = createApp({ fetch: mock.fetch, now, authorizeUrl });
   const server = createServer(async (req, res) => {
