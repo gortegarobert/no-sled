@@ -5,7 +5,7 @@ import { button, catalogue, connect, disconnect, history, preview, fill, ready, 
 
 /** Runs in the page. The names that tsx adds to functions do not exist there. */
 const inPage = <T>(p: Page, read: () => T) => p.evaluate(`(() => { const __name = (f) => f; return (${read})(); })()`) as Promise<Awaited<T>>;
-const PAGES = ['/', '/check', '/privacy'];
+const PAGES = ['/', '/race', '/check', '/privacy'];
 
 /** Text under 4.5:1 against what is really behind it, small targets and text that does not fit. */
 const measure = (p: Page) => inPage(p, () => {
@@ -22,7 +22,7 @@ const measure = (p: Page) => inPage(p, () => {
     if (own && r < 4.5) wrong.push(`contrast ${r.toFixed(2)}: ${name(e)}`);
     // A link inside a sentence is as tall as its line. Everything else has to be easy to hit.
     const inline = e.matches('p:not(.row) a, li a, .small a');
-    const target = e.matches('input[type=checkbox]') ? e.closest('label')! : e;
+    const target = e.matches('input[type=checkbox],input[type=radio]') ? e.closest('label')! : e;
     if (e.matches('a,button,select,input,summary') && !inline && target.getBoundingClientRect().height < 48) wrong.push(`target ${target.getBoundingClientRect().height}: ${name(e)}`);
     if (e.matches('input,select,button,.button')) {
       const edge = ratio(rgb(getComputedStyle(e).borderTopColor).c, behind(e.parentElement));

@@ -6,10 +6,10 @@ await rm('dist', { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const { contact } = JSON.parse(await readFile('site.json', 'utf8'));
 if (!contact) console.warn('site.json: no contact address yet. Required before anyone else connects.');
-await build({ entryPoints: ['src/web/check.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, outdir: out });
+await build({ entryPoints: ['src/web/check.ts', 'src/web/race.ts', 'src/web/home.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, outdir: out });
 await build({ entryPoints: ['src/worker/index.ts'], bundle: true, format: 'esm', target: 'es2022', outfile: 'dist/worker.js', external: ['cloudflare:workers'] });
 const safe = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-// The example of the home page is calculated here by the engine, so the page needs no script.
+// The example of the home page is calculated here by the engine, so the page only moves through it.
 const { outputFiles } = await build({ entryPoints: ['src/web/example.ts'], bundle: true, format: 'esm', target: 'es2022', write: false });
 const { fill } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const values = { ...fill(), CONTACT: safe(contact || 'address pending') };

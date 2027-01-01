@@ -3,10 +3,10 @@ import { button, catalogue, confirm, connect, disconnect, fill, history, passed,
 
 export const FLOWS: Flow[] = [
   { name: 'no overflow and 48 px controls, on every page', async run({ page, site, width, shot }) {
-    for (const path of ['/check', '/privacy', '/']) {
+    for (const path of ['/race', '/check', '/privacy', '/']) {
       await page.goto(site.url + path);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `overflow on ${path}`);
-      const small = await page.evaluate(() => [...document.querySelectorAll('button,.button,select,input:not([type=checkbox])')].filter((e) => (e as HTMLElement).offsetParent && (e as HTMLElement).offsetHeight < 48).length);
+      const small = await page.evaluate(() => [...document.querySelectorAll('button,.button,select,input:not([type=checkbox]):not([type=radio])')].filter((e) => (e as HTMLElement).offsetParent && (e as HTMLElement).offsetHeight < 48).length);
       assert.equal(small, 0, `small targets on ${path}`);
       await shot(path === '/' ? 'home' : path.slice(1));
     }

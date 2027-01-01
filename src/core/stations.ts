@@ -75,7 +75,7 @@ export const OPTIONS: readonly StationOption[] = [
     { code: 'kbr', name: 'Kettlebell Row', needs: ['kettlebells'], unit: 'reps', full: 80, basis: 'independent', load: 'self', perHand: true, trains: 'Pulling strength and grip.', changes: `One arm at a time. ${NOT_RACE}`, estimateS: 240, hevyTitles: ['Kettlebell Row'] },
     { code: 'bdr', name: 'Banded Row', needs: ['bandAnchored'], unit: 'reps', full: 100, basis: 'independent', load: 'none', machine: true, trains: 'The pulling pattern.', changes: 'Band tension is not a measurable load.', estimateS: 210, hevyTitles: ['Seated Row (Band)', 'Row (Band)'] }),
   ...at(4,
-    { code: 'bbj', name: 'Burpee Broad Jumps', needs: ['space'], unit: 'm', full: 80, basis: 'race', load: 'none', trains: 'Full-body work with a high heart rate.', changes: SAME, estimateS: 300, hevyTitles: ['Burpee Broad Jump'] },
+    { code: 'bbj', name: 'Burpee Broad Jumps', needs: ['space'], unit: 'm', full: 80, basis: 'race', load: 'none', trains: 'Full-body work with a high heart rate.', changes: SAME, estimateS: 300, hevyTitles: ['Burpee Broad Jumps', 'Burpee Broad Jump'] },
     { code: 'brp', name: 'Burpees on the Spot', needs: [], unit: 'reps', full: 48, basis: 'independent', load: 'none', trains: 'The same down-and-up effort.', changes: 'No broad jump, so no distance.', estimateS: 270, hevyTitles: ['Burpee'] }),
   ...at(5,
     { code: 'row', name: 'RowErg', needs: ['rowerg'], unit: 'm', full: 1000, basis: 'race', load: 'none', trains: 'Whole-body power endurance.', changes: SAME, estimateS: 300, hevyTitles: ['Rowing Machine', 'RowErg'] },
