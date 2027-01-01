@@ -5,30 +5,30 @@ import type { Page } from 'playwright';
 import { gate } from '../test/races.ts';
 import { button, catalogue, confirm, connect, disconnect, fill, history, passed, preview, ready, stored, until, type Flow, type World } from './flow.ts';
 
-const ours = (w: World) => w.site.mock.workouts.filter((x) => String(x.title).startsWith('No Sled')).length;
-const text = (p: Page, id: string) => p.locator(`#${id}`).innerText();
+export const ours = (w: World) => w.site.mock.workouts.filter((x) => String(x.title).startsWith('No Sled')).length;
+export const text = (p: Page, id: string) => p.locator(`#${id}`).innerText();
 const visible = (p: Page) => p.evaluate(() => [document.querySelector('main')!.innerText, ...[...document.querySelectorAll('input')].map((i) => i.value)].join('\n'));
 const PRIVATE = /62\.5|8 reps|37\.5|set read|GYM-A|gym a|1:18|10 exercises|Saved in Hevy|Identical|MOCK-/;
-const settle = (p: Page) => p.waitForTimeout(250);
+export const settle = (p: Page) => p.waitForTimeout(250);
 
 /** The next answer to this address is ready, and is kept back until `release`. */
-async function late(p: Page, url: string) {
+export async function late(p: Page, url: string | RegExp, times?: number) {
   const g = gate();
   await p.route(url, async (route) => {
     const res = await route.fetch();
     await g.wait();
     await route.fulfill({ response: res }).catch(() => { /* the page no longer wants it */ });
-  });
+  }, { times });
   return { ready: g.reached, async release() { g.open(); await settle(p); } };
 }
-const secondTab = async (w: World) => { const p = await w.ctx.newPage(); await p.goto(`${w.site.url}/check`); await until(p, 's1', /Connected/); return p; };
-const nothingLeft = async (p: Page, when: string) => {
+export const secondTab = async (w: World) => { const p = await w.ctx.newPage(); await p.goto(`${w.site.url}/check`); await until(p, 's1', /Connected/); return p; };
+export const nothingLeft = async (p: Page, when: string) => {
   assert.doesNotMatch(await visible(p), PRIVATE, when);
   for (const id of ['historyOut', 'matches', 'saveOut', 'verifyOut', 'recoverOut', 'previewText']) assert.equal(await p.locator(`#${id}`).textContent(), '', `${when}: ${id}`);
 };
-const recover = async (w: World) => { await w.page.click('#recover'); await w.page.locator('#recover:not([disabled])').waitFor(); await settle(w.page); return passed(w.page, 's6'); };
+export const recover = async (w: World) => { await w.page.click('#recover'); await w.page.locator('#recover:not([disabled])').waitFor(); await settle(w.page); return passed(w.page, 's6'); };
 /** Another sign-in from the same site, without pressing Disconnect. */
-const signIn = async (w: World, who: 'code-a' | 'code-b', p = w.page) => { w.site.consent = who; await p.goto(`${w.site.url}/auth/start?to=/check`); await until(p, 's1', who === 'code-b' ? /demo_b/ : /demo_a/); };
+export const signIn = async (w: World, who: 'code-a' | 'code-b', p = w.page) => { w.site.consent = who; await p.goto(`${w.site.url}/auth/start?to=/check`); await until(p, 's1', who === 'code-b' ? /demo_b/ : /demo_a/); };
 
 export const REAUDIT: Flow[] = [
   { name: 'A1.2 the count says zero and the workout is there: found, never offered again', async run(w) {
