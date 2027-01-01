@@ -369,6 +369,9 @@ async function verify(hevyId: string) {
     if (!current('workout', w.record.id)) return;
     const problems = verifySaved(buildWorkout(w.record, w.mapping), got);
     Object.assign(readBack, problems.length ? { text: `Saved, but Hevy gave back something different: ${problems.join(', ')}.`, ok: false } : { text: 'Read back from Hevy: every value is the same.', ok: true });
+    // The history was read before this save. What Hevy has just given back completes it.
+    const r = readWorkout(got);
+    if (r.ok && past.s === 'ready' && !past.data.records.some((y) => y.id === r.record.id)) past.data.records = [r.record, ...past.data.records].sort((a, b) => b.startedAt - a.startedAt);
   } catch (e) { if (e instanceof Left) return; Object.assign(readBack, { text: `It is saved, but it could not be read back. ${(e as Error).message}`, ok: null }); }
   render();
 }

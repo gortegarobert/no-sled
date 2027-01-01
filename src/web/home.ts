@@ -9,7 +9,7 @@ let at = 0;
 function show(move = true) {
   steps.forEach((s, i) => { s.hidden = i !== at; });
   back.disabled = at === 0;
-  next.textContent = at === steps.length - 1 ? 'Start again' : 'Next';
+  next.textContent = at === steps.length - 1 ? 'Restart' : 'Next';
   if (!move) return;
   const title = steps[at]!.querySelector<HTMLElement>('h3')!;
   title.focus({ preventScroll: true }); document.getElementById('demo')!.scrollIntoView();

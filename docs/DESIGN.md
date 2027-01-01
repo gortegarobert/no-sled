@@ -93,6 +93,11 @@ Sentence case everywhere. No capitals for emphasis, no letter-spacing on labels.
 | Stations | `lane()`, `lanes()` | `todo`, `now`, `done` |
 | Cost | `costBlock()` | From engine results only |
 | Race clock | `.clock` | The largest thing on its screen |
+| Station of a plan | `.stop` inside `.lanes` | A lane, what it is next to the race, and its controls folded |
+| Race | `.race`, `.seg`, `.pads`, `.next` | One button fills the thumb area. As a picture, `p.next` is only an outline, so it does not look like a button |
+| Lane that opens | `summary.lane` | Its name is underlined |
+| Pages of the product | `.head nav` | The current one is underlined |
+| Demo | `.demo` | Four steps in one place. Its buttons are above the step, so they never move |
 | Bib, header, footer | `.bib`, `.head`, `.foot` | |
 
 **Numbers.** Stations have two digits, 01 to 08. Steps have one. They are never mixed.
@@ -113,13 +118,15 @@ Sentence case everywhere. No capitals for emphasis, no letter-spacing on labels.
 - Results that change by themselves are in a `role="status"` region.
 - Drawings are hidden from screen readers, and the same facts are in the text beside them.
 
+The home page demo uses the same functions as the product (`src/web/views.ts`), so it cannot look better than it.
+
 ## For the next screens
 
 1. Start from the components. If one is missing, add it to `app.css` and to `src/design/sample.html`, with all its states. No styles in a page.
 2. Decide what "now" is before drawing anything. That gets the accent.
 3. **Planner:** lanes 01 to 08, `.choice` for gear, one action bar.
 4. **Race player:** the clock, the current lane and one button that fills the thumb area. Nothing else is accented.
-5. **Results:** cost blocks in race order. The one that cost most goes first only if the order is explained.
+5. **Results:** cost blocks in race order. The one that cost most goes first only if the order is explained. `/race` does it with two titles: "Your biggest loss" and "The other blocks, in race order".
 6. Figures come from `src/core`. An example is calculated from sample sessions and says that it is an example.
 
 ## Not allowed

@@ -23,6 +23,8 @@ export async function planned(w: World, ago = 2 * HOUR) {
   await w.page.check('#gear-sledTreadmill'); await w.page.check('#gear-sandbag'); await w.page.uncheck('#gear-dumbbells');
   await w.page.locator('#d-2 summary').click(); await w.page.fill('#tsp-level', '8'); await w.page.fill('#tsp-machine', 'gym a');
   await w.page.locator('#d-3 summary').click(); await w.page.fill('#cbr-load', '45'); await w.page.fill('#cbr-machine', 'gym a');
+  // From here the page's clock only moves when a flow moves it, so a slow machine measures the same.
+  await w.ctx.clock.pauseAt(await w.page.evaluate(() => Date.now() + 1000));
 }
 export async function run(w: World, times: readonly (number | null)[] = AFTER.splits) {
   for (const s of times) { await w.ctx.clock.fastForward(s! * 1000); await w.page.click('#next'); }
@@ -101,7 +103,7 @@ export const RACE: Flow[] = [
     await see(p, 'Partial session', '#totals'); await see(p, '8 of 31', '#totals');
     await p.click('#backToRace'); await see(p, 'Paused');
   } },
-  { name: 'race: the screen is kept on if the browser can, and asked for again after coming back', async run(w) {
+  { name: 'race: the screen is kept on while racing if the browser can, and let go at the end', async run(w) {
     await w.ctx.addInitScript(() => {
       const log: string[] = []; (window as any).locks = log;
       Object.defineProperty(navigator, 'wakeLock', { value: { async request() { log.push('on'); return { released: false, async release() { this.released = true; log.push('off'); } }; } } });
@@ -114,6 +116,10 @@ export const RACE: Flow[] = [
     await w.ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));
     await w.ctx.clock.install({ time: Date.now() - HOUR }); await w.page.goto(`${w.site.url}/race`);
     await see(w.page, 'Keep this tab open', '#notice'); await w.page.click('#start'); await run(w, [60, 10]); await see(w.page, 'SkiErg', 'h1');
+  } },
+  { name: 'history: a session saved a moment ago is there, without reading again', async run(w) {
+    earlier(w); await raced(w); await signIn(w); await see(w.page, 'Your biggest loss', '#cost'); await confirmed(w); await see(w.page, 'every value is the same');
+    await see(w.page, 'Your biggest loss', '#cost'); await w.page.click('#toHistory'); await see(w.page, 'Biggest loss: Sled Push, 7s'); assert.equal(await w.page.locator('#app h2').count(), 2);
   } },
   { name: 'result: compared with the earlier session in Hevy, with the figures of the example', async run(w) {
     earlier(w); await raced(w); await signIn(w);
