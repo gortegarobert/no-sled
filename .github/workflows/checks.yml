@@ -1,7 +1,8 @@
 # Runs every check on clean machines. It has no secrets and deploys nothing: Hevy is simulated.
-# Cloudflare deploys `main` on its own, without waiting for this.
+# Cloudflare deploys `main` on its own, without waiting for this. Only a rule on `main` that requires
+# both jobs before merging makes it count: the steps are in STATUS.md.
 name: checks
-on: { push: {}, workflow_dispatch: {} }
+on: { push: {}, pull_request: {}, workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   checks:
