@@ -6,7 +6,7 @@
 //
 // Hevy is read between two commands, so an answer about an old attempt can arrive when there is
 // already a new one. Every attempt has its own random code, `gen`, and what is learned about one
-// attempt changes only that attempt.
+// attempt, good or bad, changes only that attempt.
 //
 // It holds no exercises, loads or times of the workout and no Hevy user id. It does hold data about
 // saves: what each field says is in docs/SECURITY.md.
@@ -108,8 +108,14 @@ export class Ledger {
         if (c.outcome === 'refused') sql.exec(`DELETE FROM op WHERE kind = ? AND id = ? AND gen = ? AND state = 'sending'`, kind, id, c.gen);
         else if (c.outcome === 'unknown') sql.exec(`UPDATE op SET state = 'unknown', touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'sending'`, now, kind, id, c.gen);
         else if (c.outcome === 'absent') sql.exec(`UPDATE op SET state = 'absent', scan = NULL, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'unknown'`, now, kind, id, c.gen);
-        // That it is in Hevy is true whichever attempt took it there, and it only ever blocks a write.
-        else sql.exec(`UPDATE op SET state = 'saved', hevy_id = ?, scan = NULL, touched = ? WHERE kind = ? AND id = ? AND state <> 'saved'`, c.outcome.saved, now, kind, id);
+        else {
+          // Only for the attempt that asked. What an old search found may have been deleted since, and its
+          // id would then hide the one that a later attempt created.
+          sql.exec(`UPDATE op SET state = 'saved', hevy_id = ?, scan = NULL, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state IN ('sending', 'unknown')`, c.outcome.saved, now, kind, id, c.gen);
+          // Two searches of one attempt disagree: one found it and another one proved that it is not
+          // there. Neither is believed, and a new search decides.
+          sql.exec(`UPDATE op SET state = 'unknown', gen = ?, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'absent'`, crypto.randomUUID(), now, kind, id, c.gen);
+        }
         return this.find(kind, id, '', now);
       }
       case 'scan': sql.exec(`UPDATE op SET scan = ?, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'unknown'`, c.scan, now, kind, id, c.gen); return this.find(kind, id, '', now);

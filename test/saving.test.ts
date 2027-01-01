@@ -61,25 +61,41 @@ test('register: one claim per operation, and only an explicit refusal or a compl
   assert.deepEqual([run({ do: 'claim', now: 4e9 }).op.state, run({ do: 'claim', now: 4e9 }).op.hevyId], ['saved', 'w9']);
 });
 
-test('register: what was learned about one attempt does not change the next one, except that it is in Hevy', () => {
+// Until commit f64eaa5 this test also asked that "it is in Hevy" were accepted from any attempt, because
+// it only ever blocks a write. The re-audit showed why that is wrong: what an old search found may
+// have been deleted since. Its id then took the place of the one the retry created, and sending the
+// same workout again made a copy.
+test('register: what was learned about one attempt, good or bad, does not change the next one', () => {
   for (const kind of ['workout', 'routine'] as const) {
     const run = register(), now = QUIET_MS, c = { kind, now };
     const first = run({ ...c, do: 'look' }).gen;
     run({ ...c, do: 'settle', gen: first, outcome: 'absent' });
     const second = run({ ...c, do: 'claim' }).gen;
     assert.notEqual(second, first);
-    const late = () => [run({ ...c, do: 'settle', gen: first, outcome: 'absent' }), run({ ...c, do: 'settle', gen: first, outcome: 'refused' }), run({ ...c, do: 'settle', gen: first, outcome: 'unknown' }), run({ ...c, do: 'scan', gen: first, scan: '{}' })];
+    const late = () => [run({ ...c, do: 'settle', gen: first, outcome: { saved: 'w1' } }), run({ ...c, do: 'settle', gen: first, outcome: 'absent' }), run({ ...c, do: 'settle', gen: first, outcome: 'refused' }), run({ ...c, do: 'settle', gen: first, outcome: 'unknown' }), run({ ...c, do: 'scan', gen: first, scan: '{}' })];
     for (const r of late()) assert.deepEqual([r.state, r.gen, r.scan], ['sending', second, null], kind);
     run({ ...c, do: 'settle', gen: second, outcome: 'unknown' });
     for (const r of late()) assert.deepEqual([r.state, r.gen, r.scan], ['unknown', second, null], kind);
-    assert.deepEqual([run({ ...c, do: 'settle', gen: first, outcome: { saved: 'w1' } }).state, run({ ...c, do: 'claim' }).op.hevyId], ['saved', 'w1']);
-    // The result that arrived first stays, and nothing about the second attempt can free the row.
-    run({ ...c, do: 'settle', gen: second, outcome: 'refused' }); run({ ...c, do: 'settle', gen: second, outcome: { saved: 'w2' } });
-    assert.equal(run({ ...c, do: 'claim' }).op.hevyId, 'w1');
+    assert.deepEqual([run({ ...c, do: 'settle', gen: second, outcome: { saved: 'w2' } }).state, run({ ...c, do: 'claim' }).op.hevyId], ['saved', 'w2']);
+    // The result that arrived first stays, and nothing else about this attempt or an older one can free the row.
+    for (const r of late()) assert.deepEqual([r.state, r.hevyId], ['saved', 'w2'], kind);
+    run({ ...c, do: 'settle', gen: second, outcome: 'refused' }); run({ ...c, do: 'settle', gen: second, outcome: { saved: 'w3' } });
+    assert.equal(run({ ...c, do: 'claim' }).op.hevyId, 'w2');
     // "It was deleted in Hevy" was said of one result. A newer attempt is not removed by it.
     run({ ...c, do: 'forget', gen: first }); assert.equal(run({ ...c, do: 'claim' }).go, false);
     run({ ...c, do: 'forget', gen: second }); assert.equal(run({ ...c, do: 'claim' }).go, true);
   }
+});
+
+test('register: two searches of one attempt that disagree leave it unknown, for a new one', () => {
+  const run = register(), now = QUIET_MS, first = run({ do: 'look', now }).gen;
+  run({ do: 'settle', now, gen: first, outcome: 'absent' });
+  const after = run({ do: 'settle', now, gen: first, outcome: { saved: 'w1' } });
+  assert.deepEqual([after.state, after.hevyId], ['unknown', null]); assert.notEqual(after.gen, first);
+  assert.equal(run({ do: 'claim', now }).go, false, 'nothing is sent until they agree');
+  // Neither of the two can speak again.
+  for (const outcome of ['absent', { saved: 'w1' }]) assert.equal(run({ do: 'settle', now, gen: first, outcome }).state, 'unknown');
+  assert.equal(run({ do: 'settle', now, gen: after.gen, outcome: { saved: 'w2' } }).hevyId, 'w2');
 });
 
 test('register: the age limit and the room only stop new writes', () => {
@@ -130,7 +146,7 @@ test('register: what it stores holds no training data, no name and no Hevy user 
   assert.deepEqual(Object.keys(b.ledger.rows()[0]!), ['kind', 'id', 'print', 'state', 'hevy_id', 'at', 'touched', 'scan', 'gen']);
   // What it does hold, so that docs/SECURITY.md and the privacy page can say it exactly.
   const scan = () => JSON.parse(String(b.ledger.rows()[0]!.scan));
-  assert.deepEqual(Object.keys(scan()), ['from', 'page', 'pages', 'total', 'ids', 'last', 'steady', 'maybe']);
+  assert.deepEqual(Object.keys(scan()), ['v', 'from', 'page', 'pages', 'total', 'ids', 'last', 'steady', 'maybe', 'close', 'unclear']);
   assert.ok(scan().ids.every((i: string) => i.length <= 13));
   const c = await lost('drop_after', (x) => { x.mock.descriptionLimit = 20; });
   c.b.mock.workouts[0].exercises.pop(); c.b.mock.workouts[0].id = 'workout-1-with-a-long-id';
@@ -138,6 +154,24 @@ test('register: what it stores holds no training data, no name and no Hevy user 
   c.b.mock.addLater(150, session().startedAt - 20_000);
   assert.equal((await look(c.b, c.s)).why, 'searching');
   assert.equal(JSON.parse(String(c.b.ledger.rows()[0]!.scan)).maybe, 'workout-1-with-a-long-id', 'a possible match is kept with its whole id');
+});
+
+test('a search in several requests remembers that something could not be read, and one begun by another version starts again', async () => {
+  const { b, s } = await lost('drop_before');
+  b.mock.addLater(150, session().startedAt);
+  b.time += 3 * MIN;
+  b.mock.read = (c, x) => (c.path === '/v1/workouts' && c.page === 1 ? { ...x, workouts: x.workouts.map((w: any, i: number) => (i ? w : { id: w.id, exercises: [] })) } : undefined);
+  assert.equal((await look(b, s)).why, 'searching');
+  b.mock.read = null;
+  assert.deepEqual([(await look(b, s)).why, (await b.save(s)).body.error], ['unreadable', 'pending'], 'what was on the first page still counts');
+
+  // The same search, half done by a version that did not write down which rules it followed.
+  assert.equal((await look(b, s)).why, 'searching');
+  for (const o of b.ledger.objects.values()) { const { v: _, ...old } = JSON.parse(String(b.ledger.rows()[0]!.scan)); o.store.sql.exec('UPDATE op SET scan = ?', JSON.stringify({ ...old, page: old.pages })); }
+  const before = b.mock.calls.length;
+  assert.equal((await look(b, s)).why, 'searching');
+  assert.ok(b.mock.calls.length - before > 5, 'it reads from the first page');
+  assert.equal((await look(b, s)).state, 'not_found');
 });
 
 test('a very long list: what one search keeps has a limit, and past it "not there" is never concluded', async () => {
@@ -398,6 +432,24 @@ test('evidence for a workout', () => {
   assert.equal(workoutEvidence(id, sent, { id: 'o', ...other }), null, 'another No Sled session');
   assert.equal(e((w) => { w.description = 'Chest'; w.title = 'Chest'; w.exercises = []; w.start_time = '2026-01-01T10:00:00Z'; }), null);
 });
+test('evidence for a workout that Hevy sent incomplete', () => {
+  const sent = buildWorkout(session(), MAPPING), id = session().id, bench = [{ exercise_template_id: 'MOCK-BENCH', sets: [] }], HOUR = 3_600_000;
+  const e = (o: Partial<SavedWorkout>, later = HOUR) => workoutEvidence(id, sent, { id: 'w', ...sent.workout, title: 'Chest', description: null, exercises: bench, start_time: new Date(Date.parse(sent.workout.start_time) + later).toISOString(), ...o });
+  assert.equal(e({}), null, 'everything was read, and it is something else');
+  for (const o of [{ title: '', unreadable: ['title'] }, { unreadable: ['exercises'] }, { start_time: '', unreadable: ['start_time'] }, { exercises: [], unreadable: ['description'] }] as Partial<SavedWorkout>[]) assert.equal(e(o), 'unclear', JSON.stringify(o.unreadable));
+  assert.equal(e({ title: 'No Sled Half Simulation', unreadable: ['description'] }, 48 * HOUR), 'unclear', 'our title, and its marker may be in the part that is missing');
+  // Another title, another start and other exercises are enough, even if the rest is missing.
+  assert.equal(e({ unreadable: ['description'] }), null);
+  assert.equal(e({ title: '', unreadable: ['title'] }, 48 * HOUR), null, 'two days away, with a description that has no marker');
+});
+test('evidence for a routine that Hevy sent incomplete', () => {
+  const sent = buildRoutine(buildPlan(PLAN), MAPPING, 'k3f9aaaaaa'), at = Date.parse('2027-01-08T12:00:00Z');
+  const e = (o: Partial<SavedRoutine>) => routineEvidence('k3f9aaaaaa', sent, at, { id: 'r', title: 'Push day', created_at: '2027-01-08T12:00:01Z', exercises: [{ exercise_template_id: 'MOCK-BENCH', sets: [] }], ...o });
+  assert.equal(e({}), null);
+  for (const o of [{ title: '', unreadable: ['title'] }, { created_at: '', unreadable: ['created_at'] }, { unreadable: ['exercises'] }] as Partial<SavedRoutine>[]) assert.equal(e(o), 'unclear', JSON.stringify(o.unreadable));
+  assert.equal(e({ exercises: [] }), 'maybe', 'no exercises is not other exercises');
+  assert.equal(e({ title: '', created_at: '2027-01-01T12:00:00Z', unreadable: ['title'] }), null, 'it was there before the save');
+});
 test('evidence for a routine', () => {
   const sent = buildRoutine(buildPlan(PLAN), MAPPING, 'k3f9aaaaaa'), at = Date.parse('2027-01-08T12:00:00Z');
   const r: SavedRoutine = { id: 'r', title: sent.routine.title, created_at: '2027-01-08T12:00:01Z', exercises: sent.routine.exercises };
@@ -409,6 +461,11 @@ test('evidence for a routine', () => {
   assert.equal(e({ title: 'No Sled Half #k3f9bbbbbb' }), null, 'the id of another one');
   assert.equal(e({ title: 'Race', exercises: r.exercises.slice(1) }), 'maybe');
   assert.equal(e({ title: 'Race', created_at: 'undefined' }), 'maybe');
-  assert.equal(e({ title: 'No Sled Half #zzzz' }), null);
+  // Until commit f64eaa5 this was null. A short code may also be something the athlete typed, such as
+  // "#2027", so it does not say that it is another routine.
+  assert.equal(e({ title: 'No Sled Half #zzzz' }), 'maybe');
+  for (const title of ['No Sled Half #1 #k3f9aaaaaa', 'No Sled Half #k3f9aaaaaa, Friday', 'No Sled Half#k3f9aaaaaa']) assert.equal(e({ title }), 'same', title);
+  for (const title of ['#k3f9aaaaaab', '#k3f9aaaaaa-b', '#k3f9aaaaaa_2', '#k3f9aaaaaaé', '#K3F9aaaaaa', 'k3f9aaaaaa']) assert.equal(e({ title, exercises: [], created_at: '2026-01-01T12:00:00Z' }), 'maybe', `${title}: the id is not whole, or not a code`);
+  assert.equal(e({ title: 'No Sled Half #1 #k3f9bbbbbb' }), null, 'the whole id of another one, after another code');
   assert.equal(e({ title: 'Race', created_at: '2027-01-01T12:00:00Z' }), null, 'it was there before');
 });

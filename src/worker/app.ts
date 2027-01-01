@@ -1,9 +1,9 @@
-import { DIVISIONS, FORMATS, MINUTES, STATIONS, type StationNo } from '../core/rules.ts';
+import { DIVISIONS, FORMATS, MINUTES, STATIONS, type Format, type StationNo } from '../core/rules.ts';
 import { ALL_GEAR } from '../core/stations.ts';
 import { RUN_MODES, buildPlan, type PlanInput } from '../core/plan.ts';
 import { ID_PATTERN, validateRecord } from '../core/marker.ts';
-import { buildRoutine, buildWorkout, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
-import { routineEvidence, workoutEvidence, type Evidence, type SavedRoutine } from '../core/reconcile.ts';
+import { buildRoutine, buildWorkout, contentText, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { isVague, nearCode, routineEvidence, workoutEvidence, type Evidence, type SavedRoutine } from '../core/reconcile.ts';
 import type { SavedWorkout } from '../core/hevy.ts';
 import { HISTORY_WEEKS } from '../core/loads.ts';
 import { accountTag, open, randomToken, sameText, seal, tag } from './crypto.ts';
@@ -120,9 +120,10 @@ interface Operation {
 }
 /**
  * Progress of a search through the whole history. `ids` are shortened. `maybe` is the whole id of a
- * possible match, because it has to be read again. Deleted when the search ends.
+ * possible match, because it has to be read again, and `close` that of a better one. `unclear` says
+ * that something could not be told apart from what we look for. Deleted when the search ends.
  */
-interface Scan { from: number; page: number; pages: number; total: number | null; ids: string[]; last: number; steady: boolean; maybe: string | null }
+interface Scan { v: 2; close: string | null; unclear: boolean; from: number; page: number; pages: number; total: number | null; ids: string[]; last: number; steady: boolean; maybe: string | null }
 
 /** The body as text, or null if it has more than MAX_BODY bytes. Stops reading as soon as it does. */
 async function readText(req: Request): Promise<string | null> {
@@ -193,7 +194,7 @@ export function createApp(deps: Deps) {
       need(sentAt === undefined || (Number.isInteger(sentAt) && (sentAt as number) > 0));
       need(accept === undefined || (typeof accept === 'string' && TEMPLATE_ID.test(accept)));
       if (body.account !== (await accountTag(env.SESSION_KEY, s.userId))) return json({ error: 'other_account' }, 409);
-      let id: string, old = false, build: (id: string) => WorkoutPayload | RoutinePayload;
+      let id: string, old = false, format: Format, build: (id: string) => WorkoutPayload | RoutinePayload;
       if (kind === 'workout') {
         const b = keysOnly(body, ['account', 'confirmed', 'performed', 'record', 'mapping']);
         // The athlete confirms the save, and confirms that the work was really done.
@@ -201,18 +202,18 @@ export function createApp(deps: Deps) {
         const record = validateRecord(b.record), mapping = mappingOf(b.mapping), start = record.startedAt * 1000;
         need(start <= deps.now() + 60_000);
         old = start < deps.now() - MAX_AGE_MS;
-        id = record.id; build = (x) => buildWorkout({ ...record, id: x }, mapping);
+        id = record.id; format = record.format; build = (x) => buildWorkout({ ...record, id: x }, mapping);
       } else {
         const b = keysOnly(body, ['account', 'confirmed', 'id', 'plan', 'mapping', 'loads']);
         need(typeof b.id === 'string' && ID_PATTERN.test(b.id));
         const plan = planOf(b.plan), mapping = mappingOf(b.mapping), loads = loadsOf(b.loads);
-        id = b.id as string; build = (x) => buildRoutine(plan, mapping, x, loads);
+        id = b.id as string; format = plan.input.format; build = (x) => buildRoutine(plan, mapping, x, loads);
       }
       build(id);
       return {
         kind, id, build, old, accept: accept as string | undefined, sentAt: Math.min((sentAt as number | undefined) ?? deps.now(), deps.now()),
         // The content without the id, so the same workout is recognised under another one.
-        print: await tag(env.SESSION_KEY, 'content', `${kind}:${JSON.stringify(build('0000000000'))}`, 16),
+        print: await tag(env.SESSION_KEY, 'content', contentText(build('0000000000'), format), 16),
         hevy: hevy(deps.fetch, s.token), ledger: ledgerOf(env.LEDGER, await tag(env.SESSION_KEY, 'ledger', s.userId, 32)),
       };
     } catch (e) {
@@ -272,25 +273,32 @@ export function createApp(deps: Deps) {
 
   /**
    * Looks for an unresolved save in Hevy. Never writes there. Other requests go on meanwhile, so
-   * everything it learns is filed under the attempt it began with (`op.gen`).
+   * everything it learns is filed under the attempt it began with (`op.gen`), and the register has the
+   * last word: if that attempt is over, its answer is the one of the register and not what was read.
    */
   async function search(o: Operation, op: Op): Promise<Response> {
     const sent = o.build(op.id);
     const evidence = (x: Item): Evidence => ('workout' in sent ? workoutEvidence(op.id, sent, x as SavedWorkout) : routineEvidence(op.id, sent, op.at, x as SavedRoutine));
+    const pending = (why: string, more: object = {}) => json({ state: 'pending', why, op: op.id, ...more });
     const found = async (hevyId: string) => {
       const now = await o.ledger.settle(o.kind, op.id, op.gen, { saved: hevyId }, deps.now());
-      return json({ state: 'saved', ...saved(o, now?.state === 'saved' ? now : { ...op, hevyId }) });
+      return (now && known(o, now)) ?? pending('superseded');
     };
     const one = (id: string): Promise<Item> => (o.kind === 'workout' ? o.hevy.workout(id) : o.hevy.routine(id));
     // The athlete looked at a doubtful candidate and says it is this session.
-    if (o.accept) return evidence(await one(o.accept)) ? found(o.accept) : json({ error: 'invalid' }, 422);
+    if (o.accept) {
+      const x = await one(o.accept), e = evidence(x);
+      if (!e) return json({ error: 'invalid' }, 422);
+      return e === 'same' || (e === 'maybe' && !isVague(x)) ? found(o.accept) : pending('unreadable');
+    }
 
     const count = () => (o.kind === 'workout' ? o.hevy.workoutCount() : Promise.resolve(null));
-    let scan: Scan;
-    if (op.scan) scan = JSON.parse(op.scan) as Scan; else {
+    // A search that another version of this code left half done was made with other rules.
+    let scan = op.scan ? (JSON.parse(op.scan) as Scan) : null;
+    if (scan?.v !== 2) {
       // The first page is read whatever the count says: a count of zero proves nothing on its own.
       const from = deps.now(), total = await count();
-      scan = { from, page: 1, pages: 1, total, ids: [], last: 0, steady: true, maybe: null };
+      scan = { v: 2, from, page: 1, pages: 1, total, ids: [], last: 0, steady: true, maybe: null, close: null, unclear: false };
     }
     for (let n = 0; n < PAGES_PER_CHECK && scan.page <= scan.pages; n++, scan.page++) {
       const x = o.kind === 'workout' ? await o.hevy.workouts(scan.page) : await o.hevy.routines(scan.page);
@@ -298,34 +306,41 @@ export function createApp(deps: Deps) {
         const e = evidence(item);
         if (e === 'same') return found(item.id);
         if (e === 'maybe') scan.maybe ??= item.id;
+        if (e === 'maybe' && 'created_at' in item && nearCode(op.id, item.title)) scan.close ??= item.id;
+        if (e === 'unclear') scan.unclear = true;
         if (scan.ids.length < MAX_SCAN) scan.ids.push(item.id.slice(0, 13)); else scan.steady = false;
       }
       if (scan.page > 1 && x.pageCount !== scan.pages) scan.steady = false;
       scan.pages = x.pageCount;
       scan.last = x.items.length;
     }
-    const checked = scan.ids.length, pending = (why: string, more: object = {}) => json({ state: 'pending', why, op: op.id, checked, ...more });
+    const checked = scan.ids.length;
     if (scan.page <= scan.pages) {
       await o.ledger.scan(o.kind, op.id, op.gen, JSON.stringify(scan), deps.now());
-      return pending('searching', { total: scan.total });
+      return pending('searching', { checked, total: scan.total });
     }
     await o.ledger.scan(o.kind, op.id, op.gen, null, deps.now());
-    if (scan.maybe) {
-      const m = await one(scan.maybe);
-      return pending('possible_match', { candidate: { id: m.id, title: m.title, when: 'start_time' in m ? m.start_time : m.created_at } });
+    const candidate = scan.close ?? scan.maybe;
+    if (candidate) {
+      const m = await one(candidate);
+      // The athlete can only recognise it by its title and its date.
+      if (isVague(m)) return pending('unreadable', { checked });
+      return pending('possible_match', { checked, candidate: { id: m.id, title: m.title, when: 'start_time' in m ? m.start_time : m.created_at } });
     }
+    // Something in the list could be it, and Hevy did not send enough of it to tell.
+    if (scan.unclear) return pending('unreadable', { checked });
     // Complete only if every item was seen once, the list did not move meanwhile, and the number of
     // items, the number of pages and the count all say the same.
     const total = o.kind === 'workout' ? await count() : (scan.pages - 1) * PAGE_SIZE + scan.last;
     const complete = scan.steady && total !== null && new Set(scan.ids).size === total && checked === total
       && scan.pages === Math.max(1, Math.ceil(total / PAGE_SIZE)) && (o.kind !== 'workout' || scan.total === total);
-    if (!complete) return pending(checked >= MAX_SCAN ? 'too_long' : 'incomplete');
+    if (!complete) return pending(checked >= MAX_SCAN ? 'too_long' : 'incomplete', { checked });
     // A search that began before the first request had time to arrive proves nothing.
-    if (scan.from < op.at + QUIET_MS) return pending('too_soon', { waitS: Math.ceil(Math.max(op.at + QUIET_MS - deps.now(), 1000) / 1000) });
+    if (scan.from < op.at + QUIET_MS) return pending('too_soon', { checked, waitS: Math.ceil(Math.max(op.at + QUIET_MS - deps.now(), 1000) / 1000) });
     // The register has the last word: this attempt may be over, and another one on its way.
     const now = await o.ledger.settle(o.kind, op.id, op.gen, 'absent', deps.now());
     if (now?.state === 'absent') return json({ state: 'not_found', op: op.id, checked });
-    return (now && known(o, now)) ?? pending('incomplete');
+    return (now && known(o, now)) ?? pending('superseded');
   }
 
   async function api(req: Request, env: Env, url: URL, ctx?: Context): Promise<Response> {

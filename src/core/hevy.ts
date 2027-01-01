@@ -1,4 +1,4 @@
-import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat, runDistanceM, type StationNo, type Unit } from './rules.ts';
+import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat, runDistanceM, type Format, type StationNo, type Unit } from './rules.ts';
 import { optionByCode, type StationOption } from './stations.ts';
 import type { Plan } from './plan.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from './segments.ts';
@@ -149,6 +149,19 @@ export function buildWorkout(r: SessionRecord, mapping: Mapping): WorkoutPayload
  */
 export const routineTitle = (plan: Plan, id: string) => `No Sled ${FORMAT_LABEL[plan.input.format]} #${id}`;
 
+/**
+ * The content of a save as one text, for its fingerprint in the register. It is built with an id of
+ * zeros, so the same workout is recognised under another id.
+ *
+ * The titles are not content. They are written here as commit 5d07e2f wrote them, whatever they look
+ * like today, because rows with that fingerprint are on record and any other text would turn those
+ * saves into a conflict. Do not change this: test/reaudit2.test.ts holds fingerprints of that version.
+ */
+const TITLED: Record<Format, string> = { F: 'Full', H: 'Half', Q: 'Quarter' };
+export const contentText = (p: WorkoutPayload | RoutinePayload, format: Format): string => 'workout' in p
+  ? `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`
+  : `routine:${JSON.stringify({ routine: { ...p.routine, title: `No Sled ${TITLED[format]} #0000` } })}`;
+
 export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Partial<Record<StationNo, number | null>> = {}): RoutinePayload {
   const exercises: RoutinePayload['routine']['exercises'] = [];
   const notes = ['Created by No Sled. Targets are editable starting points.', ''];
@@ -172,9 +185,11 @@ export interface SavedSet {
   weight_kg: number | null; rpe?: number | null;
 }
 export interface SavedExercise { exercise_template_id: string; title?: string; sets: SavedSet[] }
+/** What Hevy sent without a value that can be read. Absent if everything could be. */
+export type Unreadable = 'title' | 'description' | 'start_time' | 'created_at' | 'exercises';
 export interface SavedWorkout {
   id: string; title: string; description: string | null; start_time: string; end_time: string;
-  exercises: SavedExercise[];
+  exercises: SavedExercise[]; unreadable?: Unreadable[];
 }
 
 const SPORT_FIELDS = ['type', 'weight_kg', 'reps', 'distance_meters', 'duration_seconds', 'rpe'] as const;

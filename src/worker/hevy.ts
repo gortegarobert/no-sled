@@ -1,4 +1,4 @@
-import type { SavedExercise, SavedWorkout, Template } from '../core/hevy.ts';
+import type { SavedExercise, SavedWorkout, Template, Unreadable } from '../core/hevy.ts';
 import type { SavedRoutine } from '../core/reconcile.ts';
 
 export const HEVY_WEB = 'https://hevy.com';
@@ -58,15 +58,32 @@ export async function exchangeCode(f: Fetch, code: string, clientId: string, cli
 }
 
 type Raw = Record<string, any>;
+const text = (x: unknown) => (typeof x === 'string' ? x : '');
+const isDate = (x: unknown) => !Number.isNaN(Date.parse(text(x)));
+/** An exercise counts if it says which one it is, and its sets are there to be compared. */
+const isExercise = (e: Raw) => typeof e.exercise_template_id === 'string' && Array.isArray(e.sets) && e.sets.every((s: unknown) => typeof s === 'object' && s !== null);
+/**
+ * A row with an id and nothing else is still a row: it says that something is there, and not what. So
+ * it is let in, with a note of what is missing, and reconcile.ts decides what it can prove. A
+ * description may be null: that one was read, and it is empty.
+ */
+const missing = (fields: Partial<Record<Unreadable, boolean>>): { unreadable?: Unreadable[] } => {
+  const unreadable = (Object.keys(fields) as Unreadable[]).filter((f) => !fields[f]);
+  return unreadable.length ? { unreadable } : {};
+};
 const exercises = (x: Raw): SavedExercise[] =>
   (x.exercises ?? []).map((e: Raw) => ({
     exercise_template_id: e.exercise_template_id, title: e.title,
-    sets: (e.sets ?? []).map((s: Raw) => ({ type: s.type ?? null, distance_meters: s.distance_meters ?? null, duration_seconds: s.duration_seconds ?? null, reps: s.reps ?? null, weight_kg: s.weight_kg ?? null, rpe: s.rpe ?? null })),
+    sets: (e.sets ?? []).map((s: Raw | null) => ({ type: s?.type ?? null, distance_meters: s?.distance_meters ?? null, duration_seconds: s?.duration_seconds ?? null, reps: s?.reps ?? null, weight_kg: s?.weight_kg ?? null, rpe: s?.rpe ?? null })),
   }));
 const workout = (w: Raw): SavedWorkout => ({
-  id: String(w.id), title: String(w.title ?? ''), description: w.description ?? null, start_time: w.start_time, end_time: w.end_time, exercises: exercises(w),
+  id: String(w.id), title: text(w.title), description: typeof w.description === 'string' ? w.description : null, start_time: text(w.start_time), end_time: text(w.end_time), exercises: exercises(w),
+  ...missing({ title: typeof w.title === 'string', description: w.description === null || typeof w.description === 'string', start_time: isDate(w.start_time), exercises: w.exercises.every(isExercise) }),
 });
-const routine = (r: Raw): SavedRoutine => ({ id: String(r.id), title: String(r.title ?? ''), created_at: String(r.created_at), exercises: exercises(r) });
+const routine = (r: Raw): SavedRoutine => ({
+  id: String(r.id), title: text(r.title), created_at: text(r.created_at), exercises: exercises(r),
+  ...missing({ title: typeof r.title === 'string', created_at: isDate(r.created_at), exercises: r.exercises.every(isExercise) }),
+});
 export const PAGE_SIZE = 10;
 const HEVY_ID = /^[A-Za-z0-9-]{1,64}$/;
 const isItem = (x: unknown): x is Raw => {
