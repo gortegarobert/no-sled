@@ -24,6 +24,8 @@ export async function late(p: Page, url: string | RegExp, times?: number) {
 export const secondTab = async (w: World) => { const p = await w.ctx.newPage(); await p.goto(`${w.site.url}/check`); await until(p, 's1', /Connected/); return p; };
 export const nothingLeft = async (p: Page, when: string) => {
   assert.doesNotMatch(await visible(p), PRIVATE, when);
+  // Nor the failure of something that was asked for an account that is gone.
+  assert.doesNotMatch(await visible(p), /offline/, when);
   for (const id of ['historyOut', 'matches', 'saveOut', 'verifyOut', 'recoverOut', 'previewText']) assert.equal(await p.locator(`#${id}`).textContent(), '', `${when}: ${id}`);
 };
 export const recover = async (w: World) => { await w.page.click('#recover'); await w.page.locator('#recover:not([disabled])').waitFor(); await settle(w.page); return passed(w.page, 's6'); };
@@ -89,16 +91,17 @@ export const REAUDIT: Flow[] = [
   } },
   { name: 'M1 a page that is loading while another tab disconnects does not bring the account back', async run(w) {
     await ready(w); w.site.mock.fault = 'drop_after'; await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
-    const two = await secondTab(w), answer = await late(w.page, '**/api/session');
-    await w.page.reload(); await answer.ready; await disconnect(two);
-    await answer.release(); await until(w.page, 's1', /Not connected/); await nothingLeft(w.page, 'after the answer');
+    const two = await secondTab(w), answer = await late(w.page, '**/api/session', 1);
+    await w.page.reload(); await answer.ready; await disconnect(two); await until(w.page, 's1', /Not connected/);
+    // Nobody is left to correct this page if it believes the old answer.
+    await two.close(); await answer.release(); await until(w.page, 's1', /Not connected/); await nothingLeft(w.page, 'after the answer');
   } },
   { name: 'M1 a page that is loading when the connection ends somewhere else does not bring the account back', async run(w) {
     await ready(w); w.site.mock.fault = 'drop_after'; await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
-    const two = await secondTab(w), answer = await late(w.page, '**/api/session');
+    const two = await secondTab(w), answer = await late(w.page, '**/api/session', 1);
     // Nobody presses Disconnect here. The other tab only finds out that there is no connection.
     await w.page.reload(); await answer.ready; await w.ctx.clearCookies(); await two.reload(); await until(two, 's1', /Not connected/);
-    await answer.release(); await until(w.page, 's1', /Not connected/); await nothingLeft(w.page, 'after the answer');
+    await two.close(); await answer.release(); await until(w.page, 's1', /Not connected/); await nothingLeft(w.page, 'after the answer');
   } },
   { name: 'M1 with browser storage blocked, disconnecting in one tab clears the other', async run(w) {
     await w.ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));

@@ -85,7 +85,7 @@ export const REAUDIT2: Flow[] = [
     assert.equal(await button(w.page, 'Check in Hevy').count(), 0, 'shown to another account');
     await signIn(w, 'code-a', two); await until(w.page, 's1', /demo_a/);
     assert.equal(await button(w.page, 'Check in Hevy').count(), 1, 'the unverified save was forgotten');
-    assert.equal(await w.page.inputValue('#tStation'), '');
+    assert.equal(await w.page.inputValue('#tStation'), ''); assert.doesNotMatch(await report(w.page), /catalogue|matches/, 'kept more than Disconnect allows');
     await button(w.page, 'Check in Hevy').click(); await until(w.page, 's4', /Found in Hevy/); assert.equal(ours(w), 1);
   } },
   { name: 'M1 guard: a save on its way when the connection ends somewhere else is not lost and not repeated', async run(w) {
@@ -133,6 +133,12 @@ export const REAUDIT2: Flow[] = [
       await w.page.reload(); await until(w.page, 's1', /Connected/);
     }
     w.site.mock.read = null; assert.equal(await recover(w), true); assert.match(await report(w.page), /workout_count: PASS/);
+  } },
+  { name: 'M5 a recovery left half done does not leave the earlier result behind', async run(w) {
+    await counted(w);
+    const answer = await late(w.page, /\/api\/workouts\?page=1$/, 1);
+    await w.page.click('#recover'); await answer.ready; await w.page.reload(); await until(w.page, 's1', /Connected/); await answer.release();
+    await notPassed(w.page, 'after a reload'); await noCount(w.page, 'after a reload');
   } },
   { name: 'M5 a count compared before a new save does not stand after it', async run(w) {
     await counted(w); await another(w.page);

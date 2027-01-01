@@ -55,7 +55,7 @@ async function run(f: Flow, width: number) {
     console.log(`ok    ${width}  ${f.name}`);
   } catch (e) {
     failures.push(`${width}  ${f.name}`);
-    console.log(`FAIL  ${width}  ${f.name}\n        ${String(e instanceof Error ? e.message : e).split('\n').slice(0, 3).join('\n        ')}`);
+    console.log(`FAIL  ${width}  ${f.name}\n        ${String(e instanceof Error ? `${e.name}: ${e.message}` : e).split('\n').slice(0, 3).join('\n        ')}`);
   }
   await w.close();
 }
