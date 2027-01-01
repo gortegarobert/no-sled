@@ -17,10 +17,12 @@
 <p>Hevy also gives every connected app your username and profile picture. We show the username so you know which account is connected. We do not use the picture.</p>
 <h2>Where your data goes</h2>
 <ul>
-<li>Your training data stays in your Hevy account. No Sled has no database.</li>
+<li>Your training data stays in your Hevy account. No Sled does not store workouts on its server.</li>
+<li>So that nothing is saved twice, our server keeps a short record of each save: a random code, a fingerprint that cannot be turned back into the workout, whether Hevy has it, the id Hevy gave it, and when. It holds no exercises, times, weights or names, and it is filed under a code made from your Hevy account, not under your name. While we look for a save in your history it also holds shortened Hevy ids, until the search ends. Each record is deleted 40 days after it last changed.</li>
 <li>Our server passes requests between your browser and Hevy while you use the app. Request logging is turned off.</li>
 <li>Your Hevy access is kept in one encrypted cookie that page scripts cannot read. It lasts up to one hour. We discard the long-lived renewal token.</li>
-<li>An unfinished session is kept in your browser until you save or discard it.</li>
+<li>While you use the connection check, your browser keeps, separately for each Hevy account, a form you have not sent, a save that is not verified yet, and the technical report. If your connection expires, they wait there for the same account.</li>
+<li>When you disconnect, your browser keeps only which steps passed, what it takes to recognise the saved workout after you reconnect (its Hevy id, a checksum and the time), and a save that is not verified yet. What is not used for 30 days is deleted on the next visit.</li>
 <li>Cloudflare hosts the app and processes connection data, such as IP addresses, to deliver it.</li>
 <li>No ads, no analytics, no selling, no AI processing.</li>
 </ul>
@@ -30,7 +32,8 @@
 <ul>
 <li>Disconnect here at any time, or in Hevy under your profile settings, in "Apps and AI plugins".</li>
 <li>Delete any saved workout or routine in Hevy.</li>
-<li>Clear this site's data in your browser to remove drafts.</li>
+<li>Clear this site's data in your browser to remove everything it keeps there.</li>
+<li>Ask us to delete the record of your saves before the 40 days are over.</li>
 <li>If you are in the EU you can ask for access, correction or deletion, and complain to your data protection authority.</li>
 </ul>
 <p>You must be 16 or older to connect a Hevy account.</p>

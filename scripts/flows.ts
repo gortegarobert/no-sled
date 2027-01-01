@@ -52,6 +52,9 @@ export const FLOWS: Flow[] = [
     w.site.mock.fault = 'drop_before'; await w.page.click('#save'); await until(w.page, 's4', /Pending/);
     assert.equal(await button(w.page, 'Save again').count(), 0);
     w.site.mock.fault = null; await button(w.page, 'Check in Hevy').click();
+    await w.page.locator('#saveOut', { hasText: 'could still arrive' }).waitFor();
+    assert.equal(await button(w.page, 'Save again').count(), 0, 'offered too early');
+    w.site.skip(3 * 60_000); await button(w.page, 'Check in Hevy').click(); await until(w.page, 's4', /Not in Hevy/);
     await button(w.page, 'Save again').click(); await until(w.page, 's4', /Saved in Hevy/);
     assert.equal(w.site.mock.workouts.length, 1);
   } },

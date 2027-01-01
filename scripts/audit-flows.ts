@@ -49,9 +49,12 @@ export const AUDIT: Flow[] = [
   } },
   { name: 'M1 disconnecting removes training data from the page and from storage', async run(w) {
     await ready(w); await history(w.page); await w.page.click('#save'); await until(w.page, 's5', /Identical/);
+    // A second block, previewed and not sent, is on the page too.
+    await fill(w.page, '84'); await preview(w.page);
     assert.match(await visible(w), TRAINING);
     await disconnect(w.page);
-    assert.doesNotMatch(await visible(w), TRAINING); assert.doesNotMatch(await stored(w.page), TRAINING);
+    assert.doesNotMatch(await visible(w), TRAINING);
+    assert.doesNotMatch(await stored(w.page), TRAINING); assert.doesNotMatch(await stored(w.page), /history_|catalogue|matches/);
     await w.page.reload(); await until(w.page, 's1', /Not connected/);
     assert.doesNotMatch(await visible(w), TRAINING);
   } },
@@ -110,6 +113,12 @@ export const AUDIT: Flow[] = [
     await w.page.reload(); await until(w.page, 's1', /Connected/); assert.equal(await recover(), false, 'after a reload');
     await disconnect(w.page); await connect(w, 'code-b'); assert.equal(await recover(), false, 'another account');
     await disconnect(w.page); await connect(w); assert.equal(await recover(), true, 'the same account, connected again');
+  } },
+  { name: 'guard: with browser storage blocked, saving and checking still work', async run(w) {
+    await w.ctx.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));
+    await w.page.reload(); await ready(w); w.site.mock.fault = 'drop_after'; await w.page.click('#save'); await until(w.page, 's4', /Pending/);
+    w.site.mock.fault = null; await button(w.page, 'Check in Hevy').click(); await until(w.page, 's5', /Identical/);
+    assert.equal(ours(w), 1);
   } },
   { name: 'B4 a request limit is not promised to end in five minutes', async run(w) {
     await ready(w); w.site.mock.quota.workouts = 0; await w.page.click('#save'); await until(w.page, 's4', /limit|too many/);

@@ -31,7 +31,7 @@
 <div class="two"><label><span id="workLabel">Distance (m)</span><input id="work" type="number" inputmode="decimal" step="0.1" min="0.1" required></label>
 <label id="levelWrap">Machine level<input id="level" type="number" inputmode="decimal" step="0.1" min="0" max="100"></label>
 <label id="loadWrap">Load (kg)<input id="load" type="number" inputmode="decimal" step="0.5" min="0.5" max="500"></label></div>
-<div class="two"><label>Machine name (optional)<input id="machine" maxlength="20" placeholder="GYM-A"></label>
+<div class="two"><label>Machine name (optional)<input id="machine" maxlength="24" placeholder="GYM-A"></label>
 <label>RPE (optional)<select id="rpe"><option value="">Not set</option></select></label></div>
 <fieldset><legend>Your times, in seconds</legend><div class="four">
 <label>Walk in<input id="tIn" type="number" inputmode="numeric" min="0" max="7200" required></label>
@@ -42,6 +42,7 @@
 <label>Hevy exercise for the push<select id="mapStation"></select></label>
 <button type="submit">Preview</button></form>
 <div id="preview" hidden><h3>This is what will be saved</h3><pre id="previewText"></pre>
+<p id="previewNote"></p>
 <label class="check"><input type="checkbox" id="did">I really did this work</label>
 <button id="save" disabled>Save completed workout</button></div>
 <div id="saveOut" role="status" aria-live="polite"></div></section>
@@ -51,7 +52,7 @@
 <label class="check"><input type="checkbox" id="private">Hevy shows it as private</label></section>
 
 <section id="s6"><h2><span class="n">6</span>Recover it after reconnecting</h2><p class="state" data-state></p>
-<p>Disconnect, connect again, then press the button.</p>
+<p>Disconnect, connect the same account again, then press the button. Copy the report first: disconnecting removes its details from this browser.</p>
 <button id="recover">Recover No Sled sessions</button><div id="recoverOut"></div></section>
 
 <section><h2>Report</h2><p>A technical summary with no workout details, name or access keys.</p>

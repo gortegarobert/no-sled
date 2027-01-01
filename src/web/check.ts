@@ -1,69 +1,86 @@
 import { OPTIONS, optionByCode, type StationOption } from '../core/stations.ts';
-import { RUN_TITLES, buildWorkout, canHold, matchOption, matchTemplate, nativeCheck, readWorkout, verifySaved, type Mapping, type SavedWorkout, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { RUN_TITLES, buildWorkout, canHold, matchOption, matchTemplate, nativeCheck, readWorkout, verifySaved, type Mapping, type SavedExercise, type SavedWorkout, type Template, type WorkoutPayload } from '../core/hevy.ts';
 import { RPE_VALUES, checksum, cleanMachine, encodeMarker, newSessionId, validateRecord } from '../core/marker.ts';
 import { SEGMENT_COUNT, segIndex, type SessionRecord } from '../core/segments.ts';
 import { HISTORY_WEEKS, suggestLoad } from '../core/loads.ts';
-import { FRACTION, type Format, type StationNo } from '../core/rules.ts';
-import { DEFINITE_REFUSALS, reduceSave, type SaveEvent, type SaveState } from '../core/save.ts';
+import { missingData } from '../core/netblock.ts';
+import { FRACTION, type Format, type StationNo, type Unit } from '../core/rules.ts';
+import { DEFINITE_REFUSALS, reduceSave, type SaveEvent } from '../core/save.ts';
+import { keyOf, leave, load, nothing, save, sweep, unresolved, type Kept, type Op, type Step } from './keep.ts';
+import { WORDS, notComparable, unsettled } from './words.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const val = (id: string) => $<HTMLInputElement>(id).value;
+const field = (id: string) => $<HTMLInputElement>(id);
+const val = (id: string) => field(id).value;
 const el = (tag: string, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
-const store = {
-  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { localStorage.setItem(k, v); return true; } catch { return false; } },
-  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* storage is blocked */ } },
-};
+const press = (text: string, run: (b: HTMLButtonElement) => unknown, cls = '') => { const b = el('button', text, cls) as HTMLButtonElement; b.onclick = () => { b.disabled = true; void run(b); }; return b; };
 
-const WORDS: Record<string, string> = {
-  reauth: 'Your Hevy connection has ended. Connect again. Nothing was lost.',
-  forbidden: 'Hevy refused this request. The app may be missing a permission.',
-  rate_limited: 'Hevy is receiving too many requests. Wait five minutes, then try again.',
-  not_found: 'Hevy could not find it.', hevy_down: 'Hevy is not responding. Try again in a moment.',
-  invalid: 'Hevy did not accept this data. Nothing was saved.', other_account: 'This is a different Hevy account from the one that started. Nothing was saved.',
-  server: 'Something went wrong on our side. Nothing was sent.', offline: 'You seem to be offline.',
-};
-class Fail extends Error { constructor(readonly code: string) { super(WORDS[code] ?? 'Something went wrong.'); } }
+class Fail extends Error { constructor(readonly code: string, readonly body: any = {}) { super(WORDS[code] ?? 'Something went wrong.'); } }
 async function call(path: string, init?: RequestInit): Promise<any> {
+  const write = init?.method === 'POST';
   let res: Response;
-  try { res = await fetch(path, { credentials: 'same-origin', ...init }); } catch { throw new Fail(init?.method === 'POST' ? 'unknown_outcome' : 'offline'); }
-  const body = await res.json().catch(() => ({ error: init?.method === 'POST' ? 'unknown_outcome' : 'server' }));
-  if (!res.ok) throw new Fail(body.error ?? 'server');
+  try { res = await fetch(path, { credentials: 'same-origin', ...init }); } catch { throw new Fail(write ? 'unknown_outcome' : 'offline'); }
+  const body = await res.json().catch(() => null);
+  if (!body) throw new Fail(write ? 'unknown_outcome' : 'server');
+  if (!res.ok) throw new Fail(body.error ?? 'server', body);
   return body;
 }
 
+// ------------------------------------------------------------------ state
+let me: { connected: boolean; username?: string; account?: string; csrf?: string; since?: number } = { connected: false };
+/** The account whose data is on screen. It stays after the connection expires, and goes when the athlete disconnects. */
+let owner: string | null = null;
+let kept: Kept = nothing();
+let catalogue: Template[] = [];
+/** Exercises of a recovered form, usable before the list is read again. */
+let recovered: Template[] = [];
+let pending: { record: SessionRecord; mapping: Mapping; payload: WorkoutPayload } | null = null;
+/** The last answer about an unresolved save. */
+let answer: { text: string; candidate?: { id: string; title: string; when: string } } | null = null;
+
+const blocked = (): never => { throw new Error('storage is blocked'); };
+/** Reading localStorage throws when the browser blocks it. */
+const disk: Storage = (() => { try { return localStorage; } catch { return { length: 0, key: blocked, getItem: blocked, setItem: blocked, removeItem: blocked, clear: blocked }; } })();
+/** false when storage is blocked or full. Then the page works from memory, until it is closed. */
+let remembered = true;
+
+/** Another tab may have changed the entry, so every change starts from what is stored. */
+function update(change: (k: Kept) => Partial<Kept>) {
+  const now = owner && remembered ? load(disk, owner) : kept;
+  kept = { ...now, ...change(now) };
+  if (owner) remembered = save(disk, owner, kept, Date.now());
+}
+
 // ------------------------------------------------------------------ report
-type Step = 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
-const REPORT_KEY = 'ns_check_report';
-const report: Record<string, unknown> = JSON.parse(store.get(REPORT_KEY) ?? '{}');
-function note(k: string, v: unknown) { report[k] = v; store.set(REPORT_KEY, JSON.stringify(report)); drawReport(); }
-function drawReport() { $('report').textContent = ['No Sled connection check', ...Object.entries(report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n'); }
-function mark(step: Step, ok: boolean | null, text: string) {
+function note(k: string, v: unknown) { update((x) => ({ report: { ...x.report, [k]: v } })); drawReport(); }
+function drawReport() { $('report').textContent = ['No Sled connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n'); }
+function paint(step: Step, ok: boolean | null, text: string) {
   const s = $(step);
   s.classList.toggle('pass', ok === true); s.classList.toggle('fail', ok === false);
   s.querySelector('[data-state]')!.textContent = text;
-  if (ok !== null) note(step, `${ok ? 'PASS' : 'FAIL'} ${text}`);
 }
-/** Connecting reloads the page, so finished steps are redrawn from the report. */
-function restore() {
-  for (const id of ['s2', 's3', 's4', 's5', 's6'] as const) {
-    const m = /^(PASS|FAIL) (.*)$/.exec(String(report[id] ?? ''));
-    if (!m) continue;
-    $(id).classList.add(m[1] === 'PASS' ? 'pass' : 'fail');
-    $(id).querySelector('[data-state]')!.textContent = m[2]!;
-  }
-}
+function mark(step: Step, ok: boolean | null, text: string) { paint(step, ok, text); if (ok !== null) note(step, `${ok ? 'PASS' : 'FAIL'} ${text}`); }
 const sets = (n: number) => `${n} set${n === 1 ? '' : 's'}`;
 const failed = (step: Step, e: unknown) => mark(step, false, e instanceof Error ? e.message : 'Something went wrong.');
 
-// ------------------------------------------------------------------ state
-let me: { connected: boolean; username?: string; account?: string; csrf?: string } = { connected: false };
-let catalogue: Template[] = [];
-let pending: { record: SessionRecord; mapping: Mapping; payload: WorkoutPayload } | null = null;
-const SAVE_KEY = 'ns_check_save';
-interface Draft { state: SaveState; record: SessionRecord; mapping: Mapping; account: string }
-let draft: Draft | null = (() => { try { return JSON.parse(store.get(SAVE_KEY) ?? 'null') as Draft | null; } catch { return null; } })();
-const step = (e: SaveEvent) => { if (draft) { draft = { ...draft, state: reduceSave(draft.state, e) }; store.set(SAVE_KEY, JSON.stringify(draft)); } drawSave(); };
+// ------------------------------------------------------------------ one account at a time
+const LATER = ['s2', 's3', 's4', 's5', 's6'] as const;
+/** Clears the page and shows what this browser keeps for one account, or nothing. */
+function show(account: string | null) {
+  owner = account; kept = account ? load(disk, account) : nothing();
+  catalogue = []; recovered = []; pending = null; answer = null;
+  for (const id of ['matches', 'historyOut', 'historyPick', 'saveOut', 'verifyOut', 'recoverOut', 'previewText', 'previewNote']) $(id).replaceChildren();
+  $('preview').hidden = true; field('private').checked = false; field('did').checked = false;
+  $<HTMLFormElement>('blockForm').reset();
+  field('option').value = 'tsp'; field('when').value = halfAnHourAgo();
+  fillOption();
+  for (const id of LATER) {
+    const m = /^(PASS|FAIL) ?(.*)$/.exec(String(kept.report[id] ?? ''));
+    paint(id, m ? m[1] === 'PASS' : null, m ? m[2] || (m[1] === 'PASS' ? 'Passed before you disconnected' : 'Did not pass before you disconnected') : '');
+  }
+  if (kept.op?.state.s === 'sending') step({ e: 'reloaded' });
+  restoreForm(); drawReport(); drawSave();
+}
 
 // ------------------------------------------------------------------ 1. connect
 async function connect() {
@@ -72,11 +89,25 @@ async function connect() {
   const text: Record<string, string> = { declined: 'You declined the connection. Nothing was changed.', expired: 'That sign-in link expired. Try again.', failed: 'Hevy did not complete the connection. Try again.', token_too_large: 'Hevy sent an access key that is too long for our secure cookie.' };
   if (q && text[q]) { $('notice').textContent = text[q]; note('connect_result', q); }
   try { me = await call('/api/session'); } catch (e) { return failed('s1', e); }
+  if (me.connected && me.account !== owner) show(me.account!);
   $('logout').hidden = !me.connected; $('connect').hidden = me.connected;
-  if (me.connected) mark('s1', true, 'Connected'); else mark('s1', null, 'Not connected');
-  if (me.connected) $('s1').querySelector('[data-state]')!.textContent = `Connected as ${me.username}`;
+  if (me.connected) { mark('s1', true, 'Connected'); paint('s1', true, `Connected as ${me.username}`); } else paint('s1', null, 'Not connected');
 }
-$('logout').onclick = async () => { try { await call('/api/logout', { method: 'POST' }); catalogue = []; await connect(); } catch (e) { failed('s1', e); } };
+$('logout').onclick = async () => {
+  try { await call('/api/logout', { method: 'POST' }); } catch (e) { return failed('s1', e); }
+  let waiting = false;
+  if (owner) { kept = leave(load(disk, owner), Date.now()); waiting = unresolved(kept); save(disk, owner, kept, Date.now()); }
+  show(null);
+  $('notice').textContent = waiting ? 'One save is not verified yet. It stays in this browser until you connect the same account and check it.' : '';
+  await connect();
+};
+addEventListener('storage', (e) => {
+  if (!owner || e.key !== keyOf(owner)) return;
+  const other = load(disk, owner);
+  // Disconnected in another tab: this one must not go on showing the data.
+  if (other.left !== kept.left || e.newValue === null) { show(null); void connect(); return; }
+  kept = other; drawReport(); drawSave();
+});
 
 // ------------------------------------------------------------------ 2. catalogue
 const option = (value: string, text: string) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
@@ -106,148 +137,231 @@ async function readCatalogue() {
   fillMaps();
   mark('s2', all.length > 0, `${all.length} exercises read`);
 }
-$('catalogue').onclick = async (e) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; mark('s2', null, 'Reading…'); try { await readCatalogue(); } catch (x) { failed('s2', x); } b.disabled = false; };
+$('catalogue').onclick = async (e) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; paint('s2', null, 'Reading…'); try { await readCatalogue(); } catch (x) { failed('s2', x); } b.disabled = false; };
 
 // ------------------------------------------------------------------ 3. history
 $('history').onclick = async () => {
   const id = val('historyPick');
-  if (!id) return mark('s3', null, 'Read your exercise list first.');
+  if (!id) return paint('s3', null, 'Read your exercise list first.');
   try {
     const { items } = await call(`/api/history/${id}`);
     const s = suggestLoad(items, id, new Date());
     $('historyOut').textContent = s ? `Suggested start: ${s.kg} kg. Based on ${s.from.reps} reps at ${s.from.kg} kg on ${new Date(s.from.date).toLocaleDateString('en-GB')}.` : 'No usable set in the last 8 weeks. Start light.';
     note('history_sets', items.length); note('history_rule', s?.rule ?? 'start_light');
-    if (items.length) mark('s3', true, `${sets(items.length)} read from the last ${HISTORY_WEEKS} weeks`); else mark('s3', null, 'Hevy answered, but there are no sets. Try an exercise you have logged.');
+    if (items.length) mark('s3', true, `${sets(items.length)} read from the last ${HISTORY_WEEKS} weeks`); else paint('s3', null, 'Hevy answered, but there are no sets. Try an exercise you have logged.');
   } catch (e) { failed('s3', e); }
 };
 
-// ------------------------------------------------------------------ 4. save a block
+// ------------------------------------------------------------------ 4. save a block: the form
 const N: StationNo = 2;
+const VALUES = ['when', 'format', 'runMode', 'division', 'option', 'work', 'level', 'load', 'machine', 'rpe', 'tIn', 'tStation', 'tOut', 'tRun'] as const;
 const current = (): StationOption => optionByCode(val('option'))!;
+const known = () => [...catalogue, ...recovered.filter((r) => !catalogue.some((t) => t.id === r.id))];
+function halfAnHourAgo() { const d = new Date(Date.now() - 30 * 60_000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+
 $('option').append(...OPTIONS.filter((o) => o.station === N).map((o) => option(o.code, o.name)));
-$<HTMLSelectElement>('option').value = 'tsp';
 $('rpe').append(...RPE_VALUES.map((v) => option(String(v), String(v))));
 function fillOption() {
-  const o = current();
+  const o = current(), work = field('work');
   $('workLabel').textContent = { m: 'Distance (m)', reps: 'Reps', s: 'Work time (s)' }[o.unit];
+  // Hevy stores repetitions and seconds as whole numbers.
+  Object.assign(work, o.unit === 'm' ? { step: '0.1', min: '0.1', inputMode: 'decimal' } : { step: '1', min: '1', inputMode: 'numeric' });
   $('levelWrap').hidden = o.load !== 'level'; $('loadWrap').hidden = o.load === 'level' || o.load === 'none';
-  $<HTMLInputElement>('work').value = String(o.full * FRACTION[val('format') as Format]);
+  work.value = String(o.full * FRACTION[val('format') as Format]);
   fillMaps();
 }
 function fillMaps() {
-  const o = current();
-  const run = matchTemplate(RUN_TITLES, 'm', catalogue), st = matchOption(o, catalogue);
-  const rest = (first: Template[], unit: 'm' | 'reps' | 's', runOnly = false) => [...first, ...catalogue.filter((t) => canHold(t, unit) && (!runOnly || t.type === 'distance_duration') && !first.includes(t)).sort((a, b) => a.title.localeCompare(b.title))];
+  const o = current(), all = known(), chosen = { mapRun: val('mapRun'), mapStation: val('mapStation') };
+  const run = matchTemplate(RUN_TITLES, 'm', all), st = matchOption(o, all);
+  const rest = (first: Template[], unit: Unit, runOnly = false) => [...first, ...all.filter((t) => canHold(t, unit) && (!runOnly || t.type === 'distance_duration') && !first.includes(t)).sort((a, b) => a.title.localeCompare(b.title))];
   $('mapRun').replaceChildren(...(run.exact ? [] : [option('', catalogue.length ? 'Choose an exercise' : 'Read your exercise list first')]), ...rest(run.exact ? [run.exact] : [], 'm', true).map((t) => option(t.id, t.title)));
   $('mapStation').replaceChildren(...(st.exact ? [] : [option('', 'Description only')]), ...rest(st.exact ? [st.exact] : st.suggestions, o.unit).map((t) => option(t.id, t.title)), ...(st.exact ? [option('', 'Description only')] : []));
+  for (const [id, v] of Object.entries(chosen)) if (v && [...$<HTMLSelectElement>(id).options].some((x) => x.value === v)) field(id).value = v;
 }
-$('option').onchange = fillOption; $('format').onchange = fillOption;
-const local = new Date(Date.now() - 30 * 60_000); local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-$<HTMLInputElement>('when').value = local.toISOString().slice(0, 16);
+const pick = (id: string) => known().find((t) => t.id === val(id)) ?? null;
+/** Kept for its own account only, so an expired connection or a reload does not cost the form. */
+function remember(id: string | null) { update(() => ({ form: { values: Object.fromEntries(VALUES.map((v) => [v, val(v)])), run: pick('mapRun'), station: pick('mapStation'), id } })); }
+function restoreForm() {
+  const f = kept.form;
+  if (!f || unresolved(kept)) return;
+  recovered = [f.run, f.station].filter((t) => t !== null);
+  for (const id of ['option', 'format'] as const) field(id).value = f.values[id] ?? val(id);
+  fillOption();
+  for (const id of VALUES) field(id).value = f.values[id] ?? '';
+  field('mapRun').value = f.run?.id ?? ''; field('mapStation').value = f.station?.id ?? '';
+  // Back to the preview, never further: the athlete has to confirm again.
+  if (f.id) preview(f.id);
+}
+const edited = () => { pending = null; $('preview').hidden = true; if (owner) remember(null); };
+$('blockForm').oninput = edited;
+for (const id of ['option', 'format']) $(id).onchange = () => { fillOption(); edited(); };
 
-$<HTMLFormElement>('blockForm').onsubmit = (e) => {
-  e.preventDefault();
+function preview(id: string) {
   try {
-    const o = current(), num = (id: string) => (val(id) === '' ? null : Number(val(id)));
+    const o = current(), num = (x: string) => (val(x) === '' ? null : Number(val(x)));
     const splits: (number | null)[] = Array(SEGMENT_COUNT).fill(null);
-    ([['in', N, 'tIn'], ['station', N, 'tStation'], ['out', N, 'tOut'], ['run', N + 1, 'tRun']] as const).forEach(([k, n, id]) => { splits[segIndex(k, n)] = num(id); });
+    ([['in', N, 'tIn'], ['station', N, 'tStation'], ['out', N, 'tOut'], ['run', N + 1, 'tRun']] as const).forEach(([k, n, x]) => { splits[segIndex(k, n)] = num(x); });
     const record = validateRecord({
-      id: newSessionId(), division: val('division'), format: val('format'), runMode: val('runMode'), startedAt: Math.round(new Date(val('when')).getTime() / 1000), pausedS: 0, splits, edited: [],
+      id, division: val('division'), format: val('format'), runMode: val('runMode'), startedAt: Math.round(new Date(val('when')).getTime() / 1000), pausedS: 0, splits, edited: [],
       stations: Array.from({ length: 8 }, (_, i) => i === N - 1 ? { code: o.code, unit: o.unit, value: num('work'), level: o.load === 'level' ? num('level') : null, loadKg: o.load === 'level' || o.load === 'none' ? null : num('load'), machine: cleanMachine(val('machine')), rpe: num('rpe') } : null),
     });
-    const pick = (id: string) => catalogue.find((t) => t.id === val(id)) ?? null;
     const mapping: Mapping = { run: pick('mapRun'), stations: { [N]: pick('mapStation') } };
     const payload = buildWorkout(record, mapping);
     pending = { record, mapping, payload };
     $('previewText').textContent = `${payload.workout.title}\nPrivate · ${payload.workout.exercises.length} exercises\n\n${payload.workout.description}`;
-    $('preview').hidden = false; $<HTMLInputElement>('did').checked = false; $<HTMLButtonElement>('save').disabled = true;
-    mark('s4', null, 'Check the preview, then save.');
-  } catch (x) { pending = null; $('preview').hidden = true; mark('s4', null, x instanceof Error ? x.message : 'Check the values.'); }
-};
-$('blockForm').oninput = () => { pending = null; $('preview').hidden = true; };
-$('did').onchange = () => { $<HTMLButtonElement>('save').disabled = !($<HTMLInputElement>('did').checked && pending && me.connected); };
-
-async function send() {
-  const d = draft!;
-  const work = async () => {
-    try {
-      const r = await call('/api/workouts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: d.account, confirmed: true, performed: true, record: d.record, mapping: d.mapping }) });
-      step({ e: 'created', hevyId: r.id });
-      mark('s4', true, 'Saved in Hevy');
-      await verify(r.id);
-    } catch (e) {
-      const code = e instanceof Fail ? e.code : 'unknown_outcome';
-      note('save_error', code);
-      if ([...DEFINITE_REFUSALS, 'other_account', 'server'].includes(code)) { step({ e: 'refused', why: code }); mark('s4', false, WORDS[code] ?? 'Not saved.'); if (code === 'reauth') await connect(); }
-      else { step({ e: 'lost' }); mark('s4', null, 'Pending verification'); }
-    }
-  };
-  if (!navigator.locks) return work();
-  await navigator.locks.request('ns-save', { ifAvailable: true }, async (lock) => { if (lock) await work(); else { step({ e: 'refused', why: 'busy' }); mark('s4', null, 'Another tab is saving. Wait for it to finish.'); } });
+    $('previewNote').textContent = notComparable(missingData(record.stations[N - 1]!));
+    $('preview').hidden = false; field('did').checked = false; $<HTMLButtonElement>('save').disabled = true;
+    paint('s4', null, 'Check the preview, then save.');
+    return true;
+  } catch (x) { pending = null; $('preview').hidden = true; paint('s4', null, x instanceof Error ? x.message : 'Check the values.'); return false; }
 }
-$('save').onclick = async () => {
-  if (!pending || !me.account || draft?.state.s === 'sending' || draft?.state.s === 'pending') return;
-  $<HTMLButtonElement>('save').disabled = true;
-  draft = { state: { s: 'idle' }, record: pending.record, mapping: pending.mapping, account: me.account };
-  step({ e: 'send', kind: 'workout', id: pending.record.id, at: Date.now() });
-  $('preview').hidden = true;
+$<HTMLFormElement>('blockForm').onsubmit = (e) => { e.preventDefault(); const id = newSessionId(); if (preview(id) && owner) remember(id); };
+$('did').onchange = () => { $<HTMLButtonElement>('save').disabled = !(field('did').checked && pending && me.connected && me.account === owner); };
+
+// ------------------------------------------------------------------ 4. save a block: sending and checking
+const step = (e: SaveEvent) => { update((k) => ({ op: k.op && { ...k.op, state: reduceSave(k.op.state, e) } })); drawSave(); };
+/** The same workout may already be registered under the id of another tab. From then on, that is its id. */
+const adopt = (id: unknown) => { if (typeof id === 'string') update((k) => ({ op: k.op && { ...k.op, record: { ...k.op.record, id } } })); };
+const post = (path: string, op: Op, extra: object = {}) =>
+  call(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: owner, confirmed: true, performed: true, record: op.record, mapping: op.mapping, ...extra }) });
+
+/** One save at a time in this browser, across tabs. The server enforces it again for every device. */
+async function alone(work: () => Promise<void>) {
+  const busy = () => paint('s4', null, 'Another tab is saving. Wait for it to finish.');
+  if (!navigator.locks) return work();
+  await navigator.locks.request('ns-save', { ifAvailable: true }, (lock) => (lock ? work() : busy()));
+}
+async function send() {
+  let r: any;
+  try {
+    r = await post('/api/workouts', kept.op!);
+    if (typeof r.id !== 'string') throw new Fail('unknown_outcome');
+  } catch (e) {
+    const code = e instanceof Fail ? e.code : 'unknown_outcome';
+    note('save_error', code);
+    if ((DEFINITE_REFUSALS as readonly string[]).includes(code)) {
+      // Nothing was created. The form is still there, with the same id, waiting for a new confirmation.
+      update(() => ({ op: null })); drawSave(); restoreForm();
+      mark('s4', false, WORDS[code] ?? 'Not saved.');
+      if (code === 'reauth') await connect();
+      return;
+    }
+    if (e instanceof Fail) adopt(e.body.op);
+    step({ e: 'lost' }); paint('s4', null, 'Pending verification');
+    return;
+  }
+  adopt(r.op); step({ e: 'created', hevyId: r.id });
+  mark('s4', true, r.replayed ? 'Saved in Hevy before. Nothing new was sent.' : 'Saved in Hevy');
+  await settled(r.id, r.at);
+}
+$('save').onclick = () => alone(async () => {
+  const p = pending;
+  if (!p || !owner || me.account !== owner) return;
+  update(() => ({}));
+  if (unresolved(kept)) { drawSave(); return paint('s4', null, 'Another save is waiting to be verified. Check that one first.'); }
+  $<HTMLButtonElement>('save').disabled = true; $('preview').hidden = true; answer = null;
+  update(() => ({ op: { state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: p.record.id, at: Date.now() }), record: p.record, mapping: p.mapping } }));
+  drawSave();
   await send();
-};
+});
+const markOf = (record: SessionRecord, exercises: readonly SavedExercise[]) => checksum(encodeMarker(record, nativeCheck(exercises)));
+/** It is in Hevy: the form is done, and step 6 starts from zero. `at` is the server's clock. */
+async function settled(hevyId: string, at: number) {
+  const op = kept.op!, mark6 = markOf(op.record, buildWorkout(op.record, op.mapping).workout.exercises);
+  update((k) => { const { s5: _, s6: __, recovered: ___, ...report } = k.report; return { form: null, proof: { hevyId, mark: mark6, at }, report: { ...report, marker_saved: mark6 } }; });
+  pending = null; answer = null; paint('s5', null, ''); paint('s6', null, '');
+  await verify(hevyId);
+}
+
 function drawSave() {
   const box = $('saveOut'); box.replaceChildren();
-  if (!draft) return;
-  const s = draft.state;
+  const s = kept.op?.state;
+  if (!s) return;
+  const row = el('p', '', 'row');
   if (s.s === 'sending') box.append(el('p', 'Saving…'));
+  if (s.s === 'saved') row.append(press('Read it back', () => verify(s.hevyId)));
   if (s.s === 'pending') {
-    box.append(el('p', s.checked ? 'Not in Hevy yet. Check the Hevy app before you save again.' : 'We did not get an answer from Hevy. The workout may or may not be saved.'));
-    const row = el('p', '', 'row');
-    const look = el('button', 'Check in Hevy') as HTMLButtonElement; look.onclick = () => reconcile(look); row.append(look);
-    if (s.checked) { const again = el('button', 'Save again', 'quiet') as HTMLButtonElement; again.onclick = async () => { again.disabled = true; step({ e: 'retry_confirmed', at: Date.now() }); await send(); }; row.append(again); }
-    box.append(row);
+    box.append(el('p', s.checked ? 'We looked through every workout in Hevy and it is not there. You can save it again.' : answer?.text ?? 'We did not get an answer from Hevy. The workout may or may not be saved.'));
+    if (answer?.candidate) { const c = answer.candidate; box.append(el('p', `“${c.title}”, ${new Date(c.when).toLocaleString('en-GB')}`)); row.append(press('It is this one', () => reconcile(c.id))); }
+    row.append(press('Check in Hevy', () => reconcile()));
+    if (s.checked) row.append(press('Save again', () => alone(async () => { step({ e: 'retry_confirmed', at: Date.now() }); if (kept.op?.state.s === 'sending') await send(); }), 'quiet'));
+    else if (answer) row.append(press('Stop checking', () => { answer = null; update(() => ({ op: null })); drawSave(); paint('s4', null, 'Not verified. The same workout still cannot be saved twice.'); }, 'quiet'));
   }
+  if (row.childElementCount) box.append(row);
 }
-async function findByMarker(test: (r: SessionRecord) => boolean, pages = 3): Promise<{ w: SavedWorkout; record: SessionRecord }[]> {
-  const out: { w: SavedWorkout; record: SessionRecord }[] = [];
-  for (let p = 1, n = 1; p <= n && p <= pages; p++) {
-    const x = await call(`/api/workouts?page=${p}`); n = x.pageCount;
-    for (const w of x.items as SavedWorkout[]) { const r = readWorkout(w); if (r.ok && test(r.record)) out.push({ w, record: r.record }); }
-  }
-  return out;
-}
-async function reconcile(b: HTMLButtonElement) {
-  b.disabled = true;
+/** The server looks through the whole history, a few pages per request, and decides. */
+async function reconcile(accept?: string) {
+  const op = kept.op;
+  if (op?.state.s !== 'pending') return drawSave();
+  let r: any;
   try {
-    const hit = (await findByMarker((r) => r.id === draft!.record.id))[0];
-    if (hit) { step({ e: 'found', hevyId: hit.w.id }); mark('s4', true, 'Found in Hevy. It was saved.'); await verify(hit.w.id); } else step({ e: 'not_found' });
-  } catch (e) { b.disabled = false; $('saveOut').append(el('p', e instanceof Error ? e.message : '')); }
+    do {
+      r = await post('/api/workouts/check', op, { sentAt: op.state.at, ...(accept ? { accept } : {}) });
+      if (r.why === 'searching') paint('s4', null, `Looking in Hevy: ${r.checked} of ${r.total ?? 'your'} workouts…`);
+    } while (r.why === 'searching');
+  } catch (e) {
+    const code = e instanceof Fail ? e.code : 'server';
+    answer = { text: code === 'unknown_outcome' ? WORDS.offline! : WORDS[code] ?? 'Something went wrong.' };
+    paint('s4', null, 'Pending verification'); drawSave();
+    if (code === 'reauth') await connect();
+    return;
+  }
+  adopt(r.op); answer = null;
+  if (r.state === 'saved') {
+    step({ e: 'found', hevyId: r.id }); mark('s4', true, 'Found in Hevy. It was saved.');
+    return settled(r.id, r.at);
+  }
+  if (r.state === 'not_found') { step({ e: 'not_found' }); return paint('s4', null, 'Not in Hevy'); }
+  answer = { text: unsettled(r.why, r), candidate: r.candidate };
+  step({ e: 'inconclusive' }); paint('s4', null, 'Pending verification');
 }
 
 // ------------------------------------------------------------------ 5. verify
 async function verify(id: string) {
+  const op = kept.op;
+  if (!op) return;
   try {
     const got = (await call(`/api/workouts/${id}`)) as SavedWorkout;
-    const problems = verifySaved(buildWorkout(draft!.record, draft!.mapping), got);
-    note('verify', problems.length ? problems : 'identical'); note('description_length', got.description?.length ?? 0); note('marker_saved', checksum(encodeMarker(draft!.record, nativeCheck(got.exercises))));
+    const problems = verifySaved(buildWorkout(op.record, op.mapping), got);
+    // Saved and read back: the workout itself is no longer needed here.
+    update(() => ({ op: null })); drawSave();
+    note('verify', problems.length ? problems : 'identical'); note('description_length', got.description?.length ?? 0);
     $('verifyOut').textContent = problems.length ? `Differences: ${problems.join(', ')}` : 'Every value came back unchanged.';
     mark('s5', !problems.length, problems.length ? 'Saved, but something changed' : 'Identical after reading it back');
-  } catch (e) { failed('s5', e); }
+  } catch (e) { drawSave(); failed('s5', e); }
 }
-$('private').onchange = () => note('private_seen_in_hevy', $<HTMLInputElement>('private').checked ? 'yes (by eye)' : 'not confirmed');
+$('private').onchange = () => note('private_seen_in_hevy', field('private').checked ? 'yes (by eye)' : 'not confirmed');
 
 // ------------------------------------------------------------------ 6. recover
+const MAX_PAGES = 100;
+async function sessions(until: (w: SavedWorkout) => boolean): Promise<{ w: SavedWorkout; record: SessionRecord }[]> {
+  const out: { w: SavedWorkout; record: SessionRecord }[] = [];
+  for (let p = 1, n = 1; p <= n && p <= MAX_PAGES; p++) {
+    const x = await call(`/api/workouts?page=${p}`); n = x.pageCount;
+    for (const w of x.items as SavedWorkout[]) { const r = readWorkout(w); if (r.ok) out.push({ w, record: r.record }); }
+    if ((x.items as SavedWorkout[]).some(until)) break;
+  }
+  return out;
+}
 $('recover').onclick = async () => {
+  const proof = kept.proof;
+  // Both times come from the server. A reload keeps the sign-in, so it does not count as a new one.
+  const renewed = !!proof && (me.since ?? 0) > proof.at;
   try {
-    const all = await findByMarker(() => true);
-    note('recovered', all.map((x) => checksum(encodeMarker(x.record, nativeCheck(x.w.exercises)))));
+    const all = await sessions((w) => w.id === proof?.hevyId);
     const list = el('ul', '', 'list');
     for (const x of all) { const li = el('li'); li.append(el('b', new Date(x.record.startedAt * 1000).toLocaleString('en-GB')), el('span', `${x.record.splits.filter((s) => s !== null).length} splits recovered`)); list.append(li); }
     $('recoverOut').replaceChildren(list);
-    const same = all.some((x) => checksum(encodeMarker(x.record, nativeCheck(x.w.exercises))) === report.marker_saved);
-    mark('s6', all.length > 0 && same, all.length ? (same ? `${all.length} recovered, identical to what was saved` : `${all.length} recovered, but not the one saved here`) : 'No No Sled sessions found in the last 30 workouts');
+    if (!proof) return paint('s6', null, 'Save a workout in step 4 first.');
+    if (!renewed) return paint('s6', null, 'This is still the sign-in that saved it. Disconnect, connect again and repeat.');
+    note('recovered', all.map((x) => markOf(x.record, x.w.exercises)));
+    const same = all.some((x) => x.w.id === proof.hevyId && markOf(x.record, x.w.exercises) === proof.mark);
+    mark('s6', same, same ? `${all.length} recovered, identical to what was saved` : all.length ? `${all.length} recovered, but not the one saved here` : 'The saved workout was not found');
   } catch (e) { failed('s6', e); }
 };
 
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent!); $('copy').textContent = 'Copied'; } catch { getSelection()!.selectAllChildren($('report')); } };
-addEventListener('pageshow', (e) => { if (e.persisted) void connect(); });
-if (draft?.state.s === 'sending') step({ e: 'reloaded' });
-drawReport(); restore(); drawSave(); fillOption(); void connect();
+// A page restored by the Back button may belong to an account that has since disconnected.
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+sweep(disk, Date.now());
+show(null); void connect();
