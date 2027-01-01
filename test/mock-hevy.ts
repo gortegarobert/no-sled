@@ -8,6 +8,7 @@ export type Fault =
   | 'drop_before' | 'drop_after' | 'timeout'
   /** Hevy stores the data and answers 201 with something we cannot use. */
   | 'no_json' | 'null_body' | 'empty_object' | 'no_id' | 'bad_id';
+export interface Call { method: string; path: string; page: number }
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export class MockHevy {
@@ -27,6 +28,10 @@ export class MockHevy {
   titleLimit = Infinity;
   /** What is left of two documented windows: every request per address, and workouts per account and day. */
   quota = { address: Infinity, workouts: Infinity };
+  /** Changes the answer to a read: an object is sent as JSON, a text as it is. undefined leaves it alone. */
+  read: ((c: Call, normal: any) => unknown) | null = null;
+  /** Runs once an answer is ready and before it is delivered. Returning a promise keeps it back. */
+  hold: ((c: Call) => Promise<void> | void) | null = null;
   now = () => Date.now();
   refresh = 'mock-refresh-DO-NOT-LEAK';
   posts = () => this.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/v1/'));
@@ -40,6 +45,17 @@ export class MockHevy {
   }
 
   fetch: Fetch = async (input, init = {}) => {
+    const url = new URL(input), c: Call = { method: init.method ?? 'GET', path: url.pathname, page: Number(url.searchParams.get('page') ?? 1) };
+    let res = await this.answer(input, init);
+    if (this.read && c.method === 'GET' && res.ok) {
+      const other = this.read(c, await res.clone().json());
+      if (other !== undefined) res = new Response(typeof other === 'string' ? other : JSON.stringify(other), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    await this.hold?.(c);
+    return res;
+  };
+
+  private answer: Fetch = async (input, init = {}) => {
     const url = new URL(input), method = init.method ?? 'GET';
     const reply = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
     if (url.href === 'https://hevy.com/api/token') {

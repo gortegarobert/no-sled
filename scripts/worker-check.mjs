@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { Miniflare, Response as MfResponse, convertV4MiniflareOptions } from 'miniflare';
 import { Browser } from '../test/browser.ts';
 import { MAPPING, session } from '../test/helpers.ts';
+import { oldCheckDuringRetry } from '../test/races.ts';
+import { ALL_GEAR } from '../src/core/stations.ts';
 
 const b = new Browser();
 b.mock.now = () => Date.now();
@@ -61,6 +63,18 @@ const steps = [
     assert.equal((await b.save(s, { record: record('cccccccccc', 30) })).res.status, 201);
     assert.equal((await mf.listDurableObjectIds('WriteLedger')).length, 2);
   }],
+  ...['workout', 'routine'].flatMap((kind) => ['on_its_way', 'lost'].map((retry, i) => [`${kind}: an old check that ends during a retry (${retry}) does not allow a third request`, async () => {
+    b.jar.clear(); b.mock.used.clear();
+    const s = await b.connect(), now = Date.now(), id = `${kind[0]}${i}dddddddd`, both = { account: s.account, confirmed: true, mapping: MAPPING };
+    const op = kind === 'workout' ? { ...both, performed: true, record: record(id, 200 + i) }
+      : { ...both, id, plan: { division: 'MO', format: 'H', minutes: 60, gear: ALL_GEAR.filter((g) => g !== 'sled'), runMode: 'treadmill' } };
+    const r = await oldCheckDuringRetry(b, s, kind, op, now, retry);
+    assert.equal(r.created, 1, `${r.created} were created in Hevy`);
+    assert.notEqual(r.late.state, 'not_found');
+    assert.deepEqual([r.third.res.status, r.third.body.error], [409, 'pending']);
+    const end = (await b.post(`/api/${kind}s/check`, s, op)).body;
+    assert.equal(end.state, 'saved');
+  }])),
 ];
 let bad = 0;
 for (const [name, run] of steps) try { await run(); console.log(`ok    ${name}`); } catch (e) { bad++; console.log(`FAIL  ${name}\n      ${e instanceof Error ? e.message : e}`); }

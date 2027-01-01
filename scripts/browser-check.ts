@@ -14,6 +14,7 @@ import { startMock } from './mock-server.ts';
 import { open, type Flow } from './flow.ts';
 import { FLOWS } from './flows.ts';
 import { AUDIT } from './audit-flows.ts';
+import { REAUDIT } from './reaudit-flows.ts';
 
 const WIDTHS = (process.env.WIDTHS ?? '320,390,430').split(',').map(Number);
 
@@ -41,7 +42,7 @@ const ua = await (await browser.newPage()).evaluate(() => navigator.userAgent);
 console.log(`Browser: ${/Edg\//.test(ua) ? 'Microsoft Edge' : 'Chrome'} ${browser.version()} (${which}) on ${process.platform} ${process.arch}. Hevy: simulated.`);
 
 const only = process.env.ONLY?.split(',');
-const flows = [...FLOWS, ...AUDIT].filter((f) => !only || only.some((o) => f.name.includes(o)));
+const flows = [...FLOWS, ...AUDIT, ...REAUDIT].filter((f) => !only || only.some((o) => f.name.includes(o)));
 const failures: string[] = [];
 async function run(f: Flow, width: number) {
   const w = await open(browser, width);
