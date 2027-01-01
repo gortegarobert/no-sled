@@ -8,6 +8,8 @@ const TIMEOUT_MS = 20_000;
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type ApiError =
   | 'invalid' | 'reauth' | 'forbidden' | 'routine_limit' | 'rate_limited' | 'not_found' | 'hevy_down'
+  /** Hevy answered a read with something that is not what was asked for. It proves nothing. */
+  | 'unreadable'
   /** The write may or may not have happened. */
   | 'unknown_outcome';
 export class HevyError extends Error {
@@ -36,7 +38,7 @@ async function call(f: Fetch, token: string, path: string, init: RequestInit = {
   if (res.status === 404 && !write) throw new HevyError('not_found', 404);
   if (write ? REFUSED.includes(res.status) : res.status >= 400 && res.status < 500) throw new HevyError('invalid', 422);
   if (!res.ok) throw new HevyError(write ? 'unknown_outcome' : 'hevy_down', 502);
-  try { return await res.json(); } catch { throw new HevyError(write ? 'unknown_outcome' : 'hevy_down', 502); }
+  try { return await res.json(); } catch { throw new HevyError(write ? 'unknown_outcome' : 'unreadable', 502); }
 }
 
 export interface TokenResponse { accessToken: string; expiresIn: number; userId: string; username: string }
@@ -67,6 +69,26 @@ const workout = (w: Raw): SavedWorkout => ({
 const routine = (r: Raw): SavedRoutine => ({ id: String(r.id), title: String(r.title ?? ''), created_at: String(r.created_at), exercises: exercises(r) });
 export const PAGE_SIZE = 10;
 const HEVY_ID = /^[A-Za-z0-9-]{1,64}$/;
+const isItem = (x: unknown): x is Raw => {
+  const i = x as Raw | null | undefined;
+  return typeof i?.id === 'string' && HEVY_ID.test(i.id) && Array.isArray(i.exercises) && i.exercises.every((e: unknown) => typeof e === 'object' && e !== null && Array.isArray((e as Raw).sets ?? []));
+};
+/**
+ * One page of workouts or routines. An answer without its list is not an empty list, and a page that
+ * is not the one asked for, has too many items or is empty before the last one cannot be trusted.
+ */
+function listOf<T>(x: unknown, key: string, page: number, item: (r: Raw) => T): { page: number; pageCount: number; items: T[] } {
+  const r = x as Raw | null, rows: unknown = r?.[key], pages: unknown = r?.page_count;
+  if (!Array.isArray(rows) || rows.length > PAGE_SIZE || !rows.every(isItem) || r!.page !== page || !Number.isInteger(pages) || (pages as number) < 0
+    || (rows.length ? page > (pages as number) : page < (pages as number))) throw new HevyError('unreadable', 502);
+  return { page, pageCount: Math.max(1, pages as number), items: rows.map(item) };
+}
+/** One item, which has to be the one asked for. */
+function itemOf<T>(x: unknown, key: string, id: string, item: (r: Raw) => T): T {
+  const r = one((x as Raw | null)?.[key] ?? x);
+  if (!isItem(r) || r.id !== id) throw new HevyError('unreadable', 502);
+  return item(r);
+}
 const q = (page: number, size: number) => `?page=${page}&pageSize=${size}`;
 
 export const hevy = (f: Fetch, token: string) => ({
@@ -79,26 +101,19 @@ export const hevy = (f: Fetch, token: string) => ({
     const x = (await call(f, token, `/v1/exercise_history/${encodeURIComponent(templateId)}?start_date=${encodeURIComponent(since)}`)) as Raw;
     return { items: (x.exercise_history ?? []).map((h: Raw) => ({ workout_id: h.workout_id, workout_start_time: h.workout_start_time, exercise_template_id: h.exercise_template_id, weight_kg: h.weight_kg ?? null, reps: h.reps ?? null, set_type: h.set_type })) };
   },
-  async workouts(page: number) {
-    const x = (await call(f, token, `/v1/workouts${q(page, PAGE_SIZE)}`)) as Raw;
-    return { page: x.page, pageCount: x.page_count, items: (x.workouts ?? []).map(workout) as SavedWorkout[] };
-  },
-  async workout(id: string) {
-    const x = (await call(f, token, `/v1/workouts/${encodeURIComponent(id)}`)) as Raw;
-    return workout((x.workout ? one(x.workout) : x) ?? {});
-  },
-  async routines(page: number) {
-    const x = (await call(f, token, `/v1/routines${q(page, PAGE_SIZE)}`)) as Raw;
-    return { page: x.page, pageCount: x.page_count, items: (x.routines ?? []).map(routine) as SavedRoutine[] };
-  },
-  async routine(id: string) {
-    const x = (await call(f, token, `/v1/routines/${encodeURIComponent(id)}`)) as Raw;
-    return routine((x.routine ? one(x.routine) : x) ?? {});
-  },
-  /** How many workouts the account has. null if the answer is not a number. */
+  workouts: async (page: number) => listOf(await call(f, token, `/v1/workouts${q(page, PAGE_SIZE)}`), 'workouts', page, workout),
+  workout: async (id: string) => itemOf(await call(f, token, `/v1/workouts/${encodeURIComponent(id)}`), 'workout', id, workout),
+  routines: async (page: number) => listOf(await call(f, token, `/v1/routines${q(page, PAGE_SIZE)}`), 'routines', page, routine),
+  routine: async (id: string) => itemOf(await call(f, token, `/v1/routines/${encodeURIComponent(id)}`), 'routine', id, routine),
+  /** How many workouts the account has. null if there is no answer that can be read. */
   async workoutCount(): Promise<number | null> {
-    const x = (await call(f, token, '/v1/workouts/count')) as Raw | null;
-    return Number.isInteger(x?.workout_count) ? x!.workout_count : null;
+    try {
+      const n = ((await call(f, token, '/v1/workouts/count')) as Raw | null)?.workout_count;
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    } catch (e) {
+      if (e instanceof HevyError && ['reauth', 'rate_limited'].includes(e.code)) throw e;
+      return null;
+    }
   },
   async create(kind: 'workout' | 'routine', payload: unknown): Promise<string> {
     const x = (await call(f, token, kind === 'workout' ? '/v1/workouts' : '/v1/routines', { method: 'POST', body: JSON.stringify(payload) })) as Raw | null;

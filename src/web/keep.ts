@@ -8,8 +8,12 @@ import type { SessionRecord } from '../core/segments.ts';
 export interface Op { state: SaveState; record: SessionRecord; mapping: Mapping }
 /** A form that was not sent. `id` is set once it was previewed, and survives every retry. */
 export interface Form { values: Record<string, string>; run: Template | null; station: Template | null; id: string | null }
-/** What step 6 needs to recognise the saved workout: its Hevy id, a checksum and when it was saved. */
-export interface Proof { hevyId: string; mark: string; at: number }
+/**
+ * What step 6 needs to recognise the saved workout: its Hevy id, a checksum and when it was saved.
+ * `left` is when the server confirmed that this account was disconnected after that save, and null
+ * until then. Both times come from the server. A new save starts again without it.
+ */
+export interface Proof { hevyId: string; mark: string; at: number; left: number | null }
 export interface Kept { v: 2; at: number; left: number; report: Record<string, unknown>; form: Form | null; op: Op | null; proof: Proof | null }
 
 const PREFIX = 'ns_check.';
@@ -34,11 +38,20 @@ export function save(s: Storage, account: string, k: Kept, now: number): boolean
   } catch { return false; }
 }
 
-/** After disconnecting: which steps passed, what step 6 needs, and a save that is still unverified. */
-export function leave(k: Kept, now: number): Kept {
+/**
+ * After disconnecting: which steps passed, what step 6 needs, and a save that is still unverified.
+ * `closed` is the server's time, or null if it did not close a connection of this account.
+ */
+export function leave(k: Kept, now: number, closed: number | null): Kept {
   const report = Object.fromEntries(STEPS.flatMap((s) => { const m = /^(PASS|FAIL)\b/.exec(String(k.report[s] ?? '')); return m && s !== 's1' ? [[s, m[1]!]] : []; }));
-  return { ...nothing(), left: now, report, proof: k.proof, op: unresolved(k) ? k.op : null };
+  return { ...nothing(), left: now, report, proof: k.proof && { ...k.proof, left: closed ?? k.proof.left ?? null }, op: unresolved(k) ? k.op : null };
 }
+
+/**
+ * Save, then Disconnect, then a new sign-in, all on the server's clock. An expired connection or a
+ * second sign-in without Disconnect do not prove that the workout was recovered from nothing.
+ */
+export const startedAgain = (p: Proof | null, since = 0): boolean => typeof p?.left === 'number' && p.left >= p.at && since > p.left;
 
 /** Removes entries nobody came back for, and everything from the first version. */
 export function sweep(s: Storage, now: number): void {

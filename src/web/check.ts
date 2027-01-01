@@ -6,8 +6,8 @@ import { HISTORY_WEEKS, suggestLoad } from '../core/loads.ts';
 import { missingData } from '../core/netblock.ts';
 import { FRACTION, type Format, type StationNo, type Unit } from '../core/rules.ts';
 import { DEFINITE_REFUSALS, reduceSave, type SaveEvent } from '../core/save.ts';
-import { keyOf, leave, load, nothing, save, sweep, unresolved, type Kept, type Op, type Step } from './keep.ts';
-import { WORDS, notComparable, unsettled } from './words.ts';
+import { keyOf, leave, load, nothing, save, startedAgain, sweep, unresolved, type Kept, type Op, type Step } from './keep.ts';
+import { READING, WORDS, notComparable, unsettled, unverified } from './words.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const field = (id: string) => $<HTMLInputElement>(id);
@@ -15,14 +15,22 @@ const val = (id: string) => field(id).value;
 const el = (tag: string, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
 const press = (text: string, run: (b: HTMLButtonElement) => unknown, cls = '') => { const b = el('button', text, cls) as HTMLButtonElement; b.onclick = () => { b.disabled = true; void run(b); }; return b; };
 
-class Fail extends Error { constructor(readonly code: string, readonly body: any = {}) { super(WORDS[code] ?? 'Something went wrong.'); } }
+class Fail extends Error { constructor(readonly code: string, readonly body: any = {}) { super(READING[code] ?? 'Something went wrong.'); } }
+/** The answer belongs to an account that is no longer on this page. It is dropped: not shown, not noted down. */
+class Left extends Error {}
+/** The stay of one account on this page. It ends when it disconnects or another account takes its place. */
+let visit = new AbortController();
 async function call(path: string, init?: RequestInit): Promise<any> {
-  const write = init?.method === 'POST';
-  let res: Response;
-  try { res = await fetch(path, { credentials: 'same-origin', ...init }); } catch { throw new Fail(write ? 'unknown_outcome' : 'offline'); }
-  const body = await res.json().catch(() => null);
+  const write = init?.method === 'POST', mine = visit;
+  // Reads are cancelled with the visit. A save that is on its way is not: its own account checks it later.
+  const send: RequestInit = { credentials: 'same-origin', ...init, headers: { ...(owner ? { 'x-ns-account': owner } : {}), ...init?.headers }, ...(write ? {} : { signal: mine.signal }) };
+  const got = await fetch(path, send).then(async (res) => ({ ok: res.ok, body: await res.json().catch(() => null) }), () => null);
+  if (mine !== visit) throw new Left();
+  if (!got) throw new Fail(write ? 'unknown_outcome' : 'offline');
+  const { ok, body } = got;
   if (!body) throw new Fail(write ? 'unknown_outcome' : 'server');
-  if (!res.ok) throw new Fail(body.error ?? 'server', body);
+  if (!ok && !write && body.error === 'other_account') { show(null); void connect(); throw new Left(); }
+  if (!ok) throw new Fail(body.error ?? 'server', body);
   return body;
 }
 
@@ -53,7 +61,11 @@ function update(change: (k: Kept) => Partial<Kept>) {
 
 // ------------------------------------------------------------------ report
 function note(k: string, v: unknown) { update((x) => ({ report: { ...x.report, [k]: v } })); drawReport(); }
-function drawReport() { $('report').textContent = ['No Sled connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n'); }
+function drawReport() {
+  // The tick shows what the report says, so it cannot outlive the save that it was about.
+  field('private').checked = String(kept.report.private_seen_in_hevy ?? '').startsWith('yes');
+  $('report').textContent = ['No Sled connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n');
+}
 function paint(step: Step, ok: boolean | null, text: string) {
   const s = $(step);
   s.classList.toggle('pass', ok === true); s.classList.toggle('fail', ok === false);
@@ -61,16 +73,17 @@ function paint(step: Step, ok: boolean | null, text: string) {
 }
 function mark(step: Step, ok: boolean | null, text: string) { paint(step, ok, text); if (ok !== null) note(step, `${ok ? 'PASS' : 'FAIL'} ${text}`); }
 const sets = (n: number) => `${n} set${n === 1 ? '' : 's'}`;
-const failed = (step: Step, e: unknown) => mark(step, false, e instanceof Error ? e.message : 'Something went wrong.');
+const failed = (step: Step, e: unknown) => e instanceof Left ? undefined : mark(step, false, e instanceof Error ? e.message : 'Something went wrong.');
 
 // ------------------------------------------------------------------ one account at a time
 const LATER = ['s2', 's3', 's4', 's5', 's6'] as const;
 /** Clears the page and shows what this browser keeps for one account, or nothing. */
 function show(account: string | null) {
+  visit.abort(); visit = new AbortController();
   owner = account; kept = account ? load(disk, account) : nothing();
   catalogue = []; recovered = []; pending = null; answer = null;
   for (const id of ['matches', 'historyOut', 'historyPick', 'saveOut', 'verifyOut', 'recoverOut', 'previewText', 'previewNote']) $(id).replaceChildren();
-  $('preview').hidden = true; field('private').checked = false; field('did').checked = false;
+  $('preview').hidden = true; field('did').checked = false;
   $<HTMLFormElement>('blockForm').reset();
   field('option').value = 'tsp'; field('when').value = halfAnHourAgo();
   fillOption();
@@ -82,21 +95,43 @@ function show(account: string | null) {
   restoreForm(); drawReport(); drawSave();
 }
 
+/** Tells the other tabs who is connected now, or who has just disconnected. It stores nothing. */
+type News = { now: string | null; since: number } | { left: string };
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('ns_check') : null;
+const tell = (n: News) => tabs?.postMessage(n);
+if (tabs) tabs.onmessage = ({ data: n }: MessageEvent<News>) => {
+  if ('left' in n && n.left === owner) show(null);
+  const same = 'now' in n && n.now === (me.account ?? null) && n.since === (me.since ?? 0);
+  // While this tab is still asking who is connected, the answer on its way may already be out of date.
+  if (!same || answered !== asked) void connect();
+};
+
 // ------------------------------------------------------------------ 1. connect
+let asked = 0, answered = 0;
 async function connect() {
+  const turn = ++asked;
   const q = new URLSearchParams(location.search).get('connect');
   if (q) history.replaceState(null, '', location.pathname);
   const text: Record<string, string> = { declined: 'You declined the connection. Nothing was changed.', expired: 'That sign-in link expired. Try again.', failed: 'Hevy did not complete the connection. Try again.', token_too_large: 'Hevy sent an access key that is too long for our secure cookie.' };
   if (q && text[q]) { $('notice').textContent = text[q]; note('connect_result', q); }
-  try { me = await call('/api/session'); } catch (e) { return failed('s1', e); }
+  let now: typeof me;
+  try { now = await call('/api/session'); } catch (e) { if (turn === asked) { answered = turn; failed('s1', e); } return; }
+  // It was asked again meanwhile. This answer could bring back who was here before.
+  if (turn !== asked) return;
+  answered = turn; me = now; tell({ now: me.account ?? null, since: me.since ?? 0 });
   if (me.connected && me.account !== owner) show(me.account!);
   $('logout').hidden = !me.connected; $('connect').hidden = me.connected;
   if (me.connected) { mark('s1', true, 'Connected'); paint('s1', true, `Connected as ${me.username}`); } else paint('s1', null, 'Not connected');
 }
 $('logout').onclick = async () => {
-  try { await call('/api/logout', { method: 'POST' }); } catch (e) { return failed('s1', e); }
+  let closed: { account?: string | null; at?: number } = {};
+  // If another account has the connection, that one stays. This page still lets go of its own.
+  try { closed = await call('/api/logout', { method: 'POST' }); } catch (e) { if (!(e instanceof Fail && e.code === 'other_account')) return failed('s1', e); }
   let waiting = false;
-  if (owner) { kept = leave(load(disk, owner), Date.now()); waiting = unresolved(kept); save(disk, owner, kept, Date.now()); }
+  if (owner) {
+    kept = leave(load(disk, owner), Date.now(), closed.account === owner ? closed.at ?? null : null); waiting = unresolved(kept); save(disk, owner, kept, Date.now());
+    tell({ left: owner });
+  }
   show(null);
   $('notice').textContent = waiting ? 'One save is not verified yet. It stays in this browser until you connect the same account and check it.' : '';
   await connect();
@@ -220,6 +255,8 @@ $('did').onchange = () => { $<HTMLButtonElement>('save').disabled = !(field('did
 
 // ------------------------------------------------------------------ 4. save a block: sending and checking
 const step = (e: SaveEvent) => { update((k) => ({ op: k.op && { ...k.op, state: reduceSave(k.op.state, e) } })); drawSave(); };
+/** Every save has to be seen as private on its own. */
+const notSeenYet = (k: Kept) => { const { private_seen_in_hevy: _, ...report } = k.report; return report; };
 /** The same workout may already be registered under the id of another tab. From then on, that is its id. */
 const adopt = (id: unknown) => { if (typeof id === 'string') update((k) => ({ op: k.op && { ...k.op, record: { ...k.op.record, id } } })); };
 const post = (path: string, op: Op, extra: object = {}) =>
@@ -237,13 +274,15 @@ async function send() {
     r = await post('/api/workouts', kept.op!);
     if (typeof r.id !== 'string') throw new Fail('unknown_outcome');
   } catch (e) {
+    // Disconnected meanwhile. The save stays on disk as sent, and is checked when its account comes back.
+    if (e instanceof Left) return;
     const code = e instanceof Fail ? e.code : 'unknown_outcome';
     note('save_error', code);
     if ((DEFINITE_REFUSALS as readonly string[]).includes(code)) {
       // Nothing was created. The form is still there, with the same id, waiting for a new confirmation.
       update(() => ({ op: null })); drawSave(); restoreForm();
       mark('s4', false, WORDS[code] ?? 'Not saved.');
-      if (code === 'reauth') await connect();
+      if (code === 'reauth' || code === 'other_account') await connect();
       return;
     }
     if (e instanceof Fail) adopt(e.body.op);
@@ -260,16 +299,16 @@ $('save').onclick = () => alone(async () => {
   update(() => ({}));
   if (unresolved(kept)) { drawSave(); return paint('s4', null, 'Another save is waiting to be verified. Check that one first.'); }
   $<HTMLButtonElement>('save').disabled = true; $('preview').hidden = true; answer = null;
-  update(() => ({ op: { state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: p.record.id, at: Date.now() }), record: p.record, mapping: p.mapping } }));
-  drawSave();
+  update((k) => ({ report: notSeenYet(k), op: { state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: p.record.id, at: Date.now() }), record: p.record, mapping: p.mapping } }));
+  drawReport(); drawSave();
   await send();
 });
 const markOf = (record: SessionRecord, exercises: readonly SavedExercise[]) => checksum(encodeMarker(record, nativeCheck(exercises)));
 /** It is in Hevy: the form is done, and step 6 starts from zero. `at` is the server's clock. */
 async function settled(hevyId: string, at: number) {
   const op = kept.op!, mark6 = markOf(op.record, buildWorkout(op.record, op.mapping).workout.exercises);
-  update((k) => { const { s5: _, s6: __, recovered: ___, ...report } = k.report; return { form: null, proof: { hevyId, mark: mark6, at }, report: { ...report, marker_saved: mark6 } }; });
-  pending = null; answer = null; paint('s5', null, ''); paint('s6', null, '');
+  update((k) => { const { s5: _, s6: __, recovered: ___, ...report } = notSeenYet(k); return { form: null, proof: { hevyId, mark: mark6, at, left: null }, report: { ...report, marker_saved: mark6 } }; });
+  pending = null; answer = null; drawReport(); paint('s5', null, ''); paint('s6', null, '');
   await verify(hevyId);
 }
 
@@ -281,7 +320,7 @@ function drawSave() {
   if (s.s === 'sending') box.append(el('p', 'Saving…'));
   if (s.s === 'saved') row.append(press('Read it back', () => verify(s.hevyId)));
   if (s.s === 'pending') {
-    box.append(el('p', s.checked ? 'We looked through every workout in Hevy and it is not there. You can save it again.' : answer?.text ?? 'We did not get an answer from Hevy. The workout may or may not be saved.'));
+    box.append(el('p', s.checked ? 'We looked through every workout in Hevy and it is not there. You can save it again.' : answer?.text ?? 'We did not get a clear answer from Hevy. Your workout may already be there, so check before saving it again.'));
     if (answer?.candidate) { const c = answer.candidate; box.append(el('p', `“${c.title}”, ${new Date(c.when).toLocaleString('en-GB')}`)); row.append(press('It is this one', () => reconcile(c.id))); }
     row.append(press('Check in Hevy', () => reconcile()));
     if (s.checked) row.append(press('Save again', () => alone(async () => { step({ e: 'retry_confirmed', at: Date.now() }); if (kept.op?.state.s === 'sending') await send(); }), 'quiet'));
@@ -300,10 +339,12 @@ async function reconcile(accept?: string) {
       if (r.why === 'searching') paint('s4', null, `Looking in Hevy: ${r.checked} of ${r.total ?? 'your'} workouts…`);
     } while (r.why === 'searching');
   } catch (e) {
+    if (e instanceof Left) return;
     const code = e instanceof Fail ? e.code : 'server';
-    answer = { text: code === 'unknown_outcome' ? WORDS.offline! : WORDS[code] ?? 'Something went wrong.' };
-    paint('s4', null, 'Pending verification'); drawSave();
-    if (code === 'reauth') await connect();
+    // The check failed, not the save. An earlier "not there" does not outlive it either.
+    answer = { text: unverified(code) };
+    step({ e: 'inconclusive' }); paint('s4', null, 'Pending verification');
+    if (code === 'reauth' || code === 'other_account') await connect();
     return;
   }
   adopt(r.op); answer = null;
@@ -328,7 +369,7 @@ async function verify(id: string) {
     note('verify', problems.length ? problems : 'identical'); note('description_length', got.description?.length ?? 0);
     $('verifyOut').textContent = problems.length ? `Differences: ${problems.join(', ')}` : 'Every value came back unchanged.';
     mark('s5', !problems.length, problems.length ? 'Saved, but something changed' : 'Identical after reading it back');
-  } catch (e) { drawSave(); failed('s5', e); }
+  } catch (e) { if (e instanceof Left) return; drawSave(); failed('s5', e); }
 }
 $('private').onchange = () => note('private_seen_in_hevy', field('private').checked ? 'yes (by eye)' : 'not confirmed');
 
@@ -343,22 +384,45 @@ async function sessions(until: (w: SavedWorkout) => boolean): Promise<{ w: Saved
   }
   return out;
 }
-$('recover').onclick = async () => {
+/**
+ * After a lost answer, "it is not in Hevy" is only believed if the count and the list agree, so it is
+ * good to know whether they do. This says nothing about any save, and if it fails nothing else does.
+ */
+async function compareCount() {
+  const line = el('p', 'Counting your workouts…'); $('recoverOut').append(line);
+  const say = (result: string, text: string) => { line.textContent = text; note('workout_count', result); };
+  try {
+    const ids = new Set<string>();
+    let seen = 0;
+    for (let p = 1, n = 1; p <= n; p++) {
+      if (p > MAX_PAGES) return say('not checked: the list is too long', 'Your list is too long to compare it here with the count of workouts.');
+      const x = await call(`/api/workouts?page=${p}`); n = x.pageCount;
+      for (const w of x.items as SavedWorkout[]) { seen++; ids.add(w.id); }
+    }
+    const { count } = await call('/api/workouts/count');
+    if (!Number.isInteger(count)) return say('not checked: the count could not be read', 'The count of workouts could not be read. Press the button again to compare it.');
+    const same = count === seen && ids.size === seen, counts = `Hevy counts ${count} workout${count === 1 ? '' : 's'}`;
+    say(`${same ? 'PASS' : 'FAIL'} count ${count}, list ${seen}`, same ? `${counts}, and its list has ${seen}.` : `${counts}, but its list has ${seen}. While they differ, a save that gets no answer cannot be offered again.`);
+  } catch (e) { if (!(e instanceof Left)) say('not checked: the list could not be read', 'The count of workouts could not be compared with the list. Press the button again.'); }
+}
+$('recover').onclick = async (e) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; if (await recover()) await compareCount(); b.disabled = false; };
+/** false if the list could not be read. */
+async function recover(): Promise<boolean> {
   const proof = kept.proof;
-  // Both times come from the server. A reload keeps the sign-in, so it does not count as a new one.
-  const renewed = !!proof && (me.since ?? 0) > proof.at;
+  const renewed = startedAgain(proof, me.since);
   try {
     const all = await sessions((w) => w.id === proof?.hevyId);
     const list = el('ul', '', 'list');
     for (const x of all) { const li = el('li'); li.append(el('b', new Date(x.record.startedAt * 1000).toLocaleString('en-GB')), el('span', `${x.record.splits.filter((s) => s !== null).length} splits recovered`)); list.append(li); }
     $('recoverOut').replaceChildren(list);
-    if (!proof) return paint('s6', null, 'Save a workout in step 4 first.');
-    if (!renewed) return paint('s6', null, 'This is still the sign-in that saved it. Disconnect, connect again and repeat.');
+    if (!proof) { paint('s6', null, 'Save a workout in step 4 first.'); return true; }
+    if (!renewed) { paint('s6', null, 'This needs a new start after the save: press Disconnect, connect the same account again and repeat.'); return true; }
     note('recovered', all.map((x) => markOf(x.record, x.w.exercises)));
     const same = all.some((x) => x.w.id === proof.hevyId && markOf(x.record, x.w.exercises) === proof.mark);
     mark('s6', same, same ? `${all.length} recovered, identical to what was saved` : all.length ? `${all.length} recovered, but not the one saved here` : 'The saved workout was not found');
-  } catch (e) { failed('s6', e); }
-};
+    return true;
+  } catch (e) { failed('s6', e); return false; }
+}
 
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent!); $('copy').textContent = 'Copied'; } catch { getSelection()!.selectAllChildren($('report')); } };
 // A page restored by the Back button may belong to an account that has since disconnected.

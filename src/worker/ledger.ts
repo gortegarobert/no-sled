@@ -4,8 +4,12 @@
 // written before the request goes out, it runs one operation at a time, and a row that is not
 // proven to have failed blocks any other write of the same operation.
 //
-// It holds no training data and no Hevy user id: a random operation id, a keyed fingerprint of
-// the content, the state, the Hevy id of the result and times. See docs/SECURITY.md.
+// Hevy is read between two commands, so an answer about an old attempt can arrive when there is
+// already a new one. Every attempt has its own random code, `gen`, and what is learned about one
+// attempt changes only that attempt.
+//
+// It holds no exercises, loads or times of the workout and no Hevy user id. It does hold data about
+// saves: what each field says is in docs/SECURITY.md.
 
 export type Kind = 'workout' | 'routine';
 /**
@@ -16,16 +20,18 @@ export type Kind = 'workout' | 'routine';
  * A refusal by Hevy proves that nothing was created, so its row is removed.
  */
 export type OpState = 'sending' | 'unknown' | 'absent' | 'saved';
-export interface Op { id: string; state: OpState; hevyId: string | null; at: number; scan: string | null }
-export type Claim = { go: true } | { go: false; op: Op } | { go: false; conflict: true };
+export interface Op { id: string; state: OpState; hevyId: string | null; at: number; scan: string | null; gen: string }
+export type Claim = { go: true; gen: string } | { go: false; op: Op } | { go: false; no: 'conflict' | 'too_old' | 'register_full' };
 export type Outcome = { saved: string } | 'refused' | 'unknown' | 'absent';
 
 export type Command = { kind: Kind; id: string; now: number } & (
-  | { do: 'claim'; print: string }
+  | { do: 'claim'; print: string; old: boolean }
   | { do: 'look'; print: string; sentAt: number }
-  | { do: 'settle'; outcome: Outcome }
-  | { do: 'scan'; scan: string | null }
-  | { do: 'forget' });
+  | { do: 'settle'; gen: string; outcome: Outcome }
+  | { do: 'scan'; gen: string; scan: string | null }
+  | { do: 'forget'; gen: string });
+/** null: that id belongs to other content. */
+export type Look = Op | { no: 'register_full' } | null;
 
 export interface Storage {
   sql: { exec(query: string, ...values: (string | number | null)[]): { toArray(): Record<string, unknown>[] } };
@@ -42,6 +48,11 @@ export const QUIET_MS = 120_000;
 export const ABSENT_MS = 600_000;
 /** Rows outlive the period in which the same workout is still accepted (MAX_AGE_MS in app.ts). */
 export const KEEP_MS = 40 * 86_400_000;
+/**
+ * Saves on record per account. Rows cannot be removed early, because a missing row allows a write, so
+ * past this point new saves are refused. It allows 12 a day, every day, for the whole 40 days.
+ */
+export const MAX_ROWS = 500;
 
 export class Ledger {
   constructor(private readonly store: Storage) {}
@@ -53,6 +64,8 @@ export class Ledger {
       kind TEXT NOT NULL, id TEXT NOT NULL, print TEXT NOT NULL, state TEXT NOT NULL,
       hevy_id TEXT, at INTEGER NOT NULL, touched INTEGER NOT NULL, scan TEXT,
       PRIMARY KEY (kind, id)) WITHOUT ROWID`);
+    // Added after the first deployment, so it is added here for a new table and for an old one alike.
+    if (!sql.exec(`SELECT 1 FROM pragma_table_info('op') WHERE name = 'gen'`).toArray().length) sql.exec(`ALTER TABLE op ADD COLUMN gen TEXT NOT NULL DEFAULT ''`);
     // The same workout started in two tabs has two ids and one content. Routines are left out: they
     // have no start time, so saving the same plan twice can be on purpose.
     sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS op_content ON op (print) WHERE kind = 'workout'`);
@@ -67,36 +80,48 @@ export class Ledger {
   }
 
   /** No awaits in here: each command is one uninterrupted step. */
-  run(c: Command): Claim | Op | null {
+  run(c: Command): Claim | Look {
     const { kind, id, now } = c;
     const sql = this.open();
     switch (c.do) {
       case 'claim': {
         const row = this.find(kind, id, c.print, now);
-        if (row && row.print !== c.print) return { go: false, conflict: true };
+        if (row && row.print !== c.print) return { go: false, no: 'conflict' };
         if (row && row.state !== 'absent') return { go: false, op: row };
+        // From here on it would be a new write. Only that has an age limit and needs room.
+        if (c.old) return { go: false, no: 'too_old' };
+        if (!row && this.full()) return { go: false, no: 'register_full' };
         if (row) sql.exec('DELETE FROM op WHERE kind = ? AND id = ?', kind, row.id);
-        sql.exec(`INSERT INTO op (kind, id, print, state, at, touched) VALUES (?, ?, ?, 'sending', ?, ?)`, kind, id, c.print, now, now);
-        return { go: true };
+        return { go: true, gen: this.add(kind, id, c.print, 'sending', now, now) };
       }
       case 'look': {
         const row = this.find(kind, id, c.print, now);
         if (row) return row.print === c.print ? row : null;
         // The browser is waiting for an answer about a save this register never saw, or no longer
         // has. It may have been lost on the way here. It still has to be looked up before a retry.
-        sql.exec(`INSERT INTO op (kind, id, print, state, at, touched) VALUES (?, ?, ?, 'unknown', ?, ?)`, kind, id, c.print, c.sentAt, now);
+        if (this.full()) return { no: 'register_full' };
+        this.add(kind, id, c.print, 'unknown', c.sentAt, now);
         return this.find(kind, id, c.print, now);
       }
+      // These answer with the row as it is afterwards: the caller may have been left behind.
       case 'settle': {
-        if (c.outcome === 'refused') sql.exec(`DELETE FROM op WHERE kind = ? AND id = ? AND state = 'sending'`, kind, id);
-        else if (c.outcome === 'unknown') sql.exec(`UPDATE op SET state = 'unknown', touched = ? WHERE kind = ? AND id = ? AND state = 'sending'`, now, kind, id);
-        else if (c.outcome === 'absent') sql.exec(`UPDATE op SET state = 'absent', scan = NULL, touched = ? WHERE kind = ? AND id = ? AND state IN ('unknown', 'sending')`, now, kind, id);
-        else sql.exec(`UPDATE op SET state = 'saved', hevy_id = ?, scan = NULL, touched = ? WHERE kind = ? AND id = ?`, c.outcome.saved, now, kind, id);
-        return null;
+        if (c.outcome === 'refused') sql.exec(`DELETE FROM op WHERE kind = ? AND id = ? AND gen = ? AND state = 'sending'`, kind, id, c.gen);
+        else if (c.outcome === 'unknown') sql.exec(`UPDATE op SET state = 'unknown', touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'sending'`, now, kind, id, c.gen);
+        else if (c.outcome === 'absent') sql.exec(`UPDATE op SET state = 'absent', scan = NULL, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'unknown'`, now, kind, id, c.gen);
+        // That it is in Hevy is true whichever attempt took it there, and it only ever blocks a write.
+        else sql.exec(`UPDATE op SET state = 'saved', hevy_id = ?, scan = NULL, touched = ? WHERE kind = ? AND id = ? AND state <> 'saved'`, c.outcome.saved, now, kind, id);
+        return this.find(kind, id, '', now);
       }
-      case 'scan': sql.exec('UPDATE op SET scan = ?, touched = ? WHERE kind = ? AND id = ?', c.scan, now, kind, id); return null;
-      case 'forget': sql.exec('DELETE FROM op WHERE kind = ? AND id = ?', kind, id); return null;
+      case 'scan': sql.exec(`UPDATE op SET scan = ?, touched = ? WHERE kind = ? AND id = ? AND gen = ? AND state = 'unknown'`, c.scan, now, kind, id, c.gen); return this.find(kind, id, '', now);
+      case 'forget': sql.exec(`DELETE FROM op WHERE kind = ? AND id = ? AND gen = ? AND state = 'saved'`, kind, id, c.gen); return null;
     }
+  }
+
+  private full = () => Number(this.store.sql.exec('SELECT COUNT(*) AS n FROM op').toArray()[0]!.n) >= MAX_ROWS;
+  private add(kind: Kind, id: string, print: string, state: OpState, at: number, now: number): string {
+    const gen = crypto.randomUUID();
+    this.store.sql.exec('INSERT INTO op (kind, id, print, state, at, touched, gen) VALUES (?, ?, ?, ?, ?, ?, ?)', kind, id, print, state, at, now, gen);
+    return gen;
   }
 
   private find(kind: Kind, id: string, print: string, now: number): (Op & { print: string }) | null {
@@ -105,13 +130,15 @@ export class Ledger {
       ?? (kind === 'workout' ? sql.exec(`SELECT * FROM op WHERE kind = 'workout' AND print = ?`, print).toArray()[0] : undefined);
     if (!r) return null;
     const at = Number(r.at), old = now - Number(r.touched);
-    let state = r.state as OpState;
+    let state = r.state as OpState, gen = String(r.gen);
     if ((state === 'sending' && old > SENDING_MS) || (state === 'absent' && old > ABSENT_MS)) {
       // Written down, not just answered: a later update of this row must not bring the old state back.
+      // Nor may a check that began before the last search expired, so that one gets a new code.
+      if (state === 'absent') gen = crypto.randomUUID();
       state = 'unknown';
-      sql.exec(`UPDATE op SET state = 'unknown' WHERE kind = ? AND id = ?`, kind, String(r.id));
+      sql.exec(`UPDATE op SET state = 'unknown', gen = ? WHERE kind = ? AND id = ?`, gen, kind, String(r.id));
     }
-    return { id: String(r.id), print: String(r.print), state, hevyId: (r.hevy_id as string | null) ?? null, at, scan: (r.scan as string | null) ?? null };
+    return { id: String(r.id), print: String(r.print), state, hevyId: (r.hevy_id as string | null) ?? null, at, scan: (r.scan as string | null) ?? null, gen };
   }
 
   /** Removes old rows, and the whole store once it is empty. */
@@ -138,11 +165,11 @@ export const ledgerOf = (ns: LedgerNamespace | undefined, account: string) => {
     } catch { throw new LedgerDown(); }
   };
   return {
-    claim: (kind: Kind, id: string, print: string, now: number) => ask<Claim>({ do: 'claim', kind, id, print, now }),
-    look: (kind: Kind, id: string, print: string, now: number, sentAt: number) => ask<Op | null>({ do: 'look', kind, id, print, now, sentAt }),
-    settle: (kind: Kind, id: string, outcome: Outcome, now: number) => ask<null>({ do: 'settle', kind, id, outcome, now }),
-    scan: (kind: Kind, id: string, scan: string | null, now: number) => ask<null>({ do: 'scan', kind, id, scan, now }),
-    forget: (kind: Kind, id: string, now: number) => ask<null>({ do: 'forget', kind, id, now }),
+    claim: (kind: Kind, id: string, print: string, old: boolean, now: number) => ask<Claim>({ do: 'claim', kind, id, print, old, now }),
+    look: (kind: Kind, id: string, print: string, now: number, sentAt: number) => ask<Look>({ do: 'look', kind, id, print, now, sentAt }),
+    settle: (kind: Kind, id: string, gen: string, outcome: Outcome, now: number) => ask<Op | null>({ do: 'settle', kind, id, gen, outcome, now }),
+    scan: (kind: Kind, id: string, gen: string, scan: string | null, now: number) => ask<Op | null>({ do: 'scan', kind, id, gen, scan, now }),
+    forget: (kind: Kind, id: string, gen: string, now: number) => ask<null>({ do: 'forget', kind, id, gen, now }),
   };
 };
 export type LedgerClient = ReturnType<typeof ledgerOf>;

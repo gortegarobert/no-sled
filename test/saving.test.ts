@@ -5,8 +5,8 @@ import { buildRoutine, buildWorkout, verifySaved, type SavedWorkout } from '../s
 import { buildPlan } from '../src/core/plan.ts';
 import { routineEvidence, workoutEvidence, type SavedRoutine } from '../src/core/reconcile.ts';
 import { ALL_GEAR } from '../src/core/stations.ts';
-import { ABSENT_MS, KEEP_MS, Ledger, QUIET_MS, SENDING_MS, type Command } from '../src/worker/ledger.ts';
-import { createApp } from '../src/worker/app.ts';
+import { ABSENT_MS, KEEP_MS, Ledger, MAX_ROWS, QUIET_MS, SENDING_MS, type Command } from '../src/worker/ledger.ts';
+import { MAX_SCAN, createApp } from '../src/worker/app.ts';
 import { Browser } from './browser.ts';
 import { LocalStorage } from './ledger.ts';
 import type { Fault } from './mock-hevy.ts';
@@ -28,34 +28,88 @@ async function lost(fault: Fault, setup: (b: Browser) => void = () => {}) {
 const MIN = 60_000;
 
 // ---------------------------------------------------------------- register
+const register = (store = new LocalStorage()) => {
+  const l = new Ledger(store);
+  return (c: { do: Command['do'] } & Record<string, unknown>) => l.run({ kind: 'workout', id: 'a', print: 'P', now: 0, old: false, sentAt: 0, ...c } as unknown as Command) as any;
+};
 test('register: one claim per operation, and only an explicit refusal or a complete search frees it', () => {
-  const l = new Ledger(new LocalStorage());
-  const run = (c: Partial<Command> & { do: Command['do'] }) => l.run({ kind: 'workout', id: 'a', print: 'P', now: 0, ...c } as Command) as any;
-  assert.deepEqual(run({ do: 'claim' }), { go: true });
+  const run = register();
+  let { go, gen } = run({ do: 'claim' });
+  assert.equal(go, true);
   assert.equal(run({ do: 'claim' }).op.state, 'sending');
-  assert.deepEqual(run({ do: 'claim', print: 'Q' } as any), { go: false, conflict: true });
-  assert.equal(run({ do: 'claim', id: 'b' } as any).op.id, 'a', 'same content under another id');
-  assert.deepEqual(run({ do: 'claim', id: 'c', print: 'Q' } as any), { go: true }, 'another workout');
-  assert.deepEqual(run({ do: 'claim', kind: 'routine', id: 'r1' } as any), { go: true });
-  assert.deepEqual(run({ do: 'claim', kind: 'routine', id: 'r2' } as any), { go: true }, 'the same plan can be two routines');
+  assert.deepEqual(run({ do: 'claim', print: 'Q' }), { go: false, no: 'conflict' });
+  assert.equal(run({ do: 'claim', id: 'b' }).op.id, 'a', 'same content under another id');
+  assert.equal(run({ do: 'claim', id: 'c', print: 'Q' }).go, true, 'another workout');
+  assert.equal(run({ do: 'claim', kind: 'routine', id: 'r1' }).go, true);
+  assert.equal(run({ do: 'claim', kind: 'routine', id: 'r2' }).go, true, 'the same plan can be two routines');
 
-  run({ do: 'settle', outcome: 'refused' } as any);
-  assert.deepEqual(run({ do: 'claim' }), { go: true });
-  run({ do: 'settle', outcome: 'unknown' } as any);
-  run({ do: 'settle', outcome: 'refused' } as any);
+  run({ do: 'settle', gen, outcome: 'refused' });
+  ({ go, gen } = run({ do: 'claim' }));
+  assert.equal(go, true);
+  run({ do: 'settle', gen, outcome: 'unknown' });
+  run({ do: 'settle', gen, outcome: 'refused' });
   assert.equal(run({ do: 'claim', now: 1e9 }).op.state, 'unknown', 'a late refusal does not free an unknown result');
-  run({ do: 'settle', outcome: 'absent', now: 1e9 } as any);
-  assert.equal(run({ do: 'claim', now: 1e9 + ABSENT_MS + 1 }).op.state, 'unknown', 'an old search is no longer proof');
-  run({ do: 'settle', outcome: 'absent', now: 2e9 } as any);
-  assert.deepEqual(run({ do: 'claim', now: 2e9 + 5 }), { go: true });
+  run({ do: 'settle', gen, outcome: 'absent', now: 1e9 });
+  const expired = run({ do: 'claim', now: 1e9 + ABSENT_MS + 1 }).op;
+  assert.equal(expired.state, 'unknown', 'an old search is no longer proof');
+  assert.equal(run({ do: 'settle', gen, outcome: 'absent', now: 2e9 }).state, 'unknown', 'nor is one that began before it expired');
+  run({ do: 'settle', gen: expired.gen, outcome: 'absent', now: 2e9 });
+  ({ go, gen } = run({ do: 'claim', now: 2e9 + 5 }));
+  assert.equal(go, true);
   assert.equal(run({ do: 'claim', now: 2e9 + 6 + SENDING_MS }).op.state, 'unknown', 'a claim that nobody closed');
-  run({ do: 'settle', outcome: { saved: 'w9' }, now: 3e9 } as any);
+  run({ do: 'settle', gen, outcome: { saved: 'w9' }, now: 3e9 });
   assert.deepEqual([run({ do: 'claim', now: 4e9 }).op.state, run({ do: 'claim', now: 4e9 }).op.hevyId], ['saved', 'w9']);
+});
+
+test('register: what was learned about one attempt does not change the next one, except that it is in Hevy', () => {
+  for (const kind of ['workout', 'routine'] as const) {
+    const run = register(), now = QUIET_MS, c = { kind, now };
+    const first = run({ ...c, do: 'look' }).gen;
+    run({ ...c, do: 'settle', gen: first, outcome: 'absent' });
+    const second = run({ ...c, do: 'claim' }).gen;
+    assert.notEqual(second, first);
+    const late = () => [run({ ...c, do: 'settle', gen: first, outcome: 'absent' }), run({ ...c, do: 'settle', gen: first, outcome: 'refused' }), run({ ...c, do: 'settle', gen: first, outcome: 'unknown' }), run({ ...c, do: 'scan', gen: first, scan: '{}' })];
+    for (const r of late()) assert.deepEqual([r.state, r.gen, r.scan], ['sending', second, null], kind);
+    run({ ...c, do: 'settle', gen: second, outcome: 'unknown' });
+    for (const r of late()) assert.deepEqual([r.state, r.gen, r.scan], ['unknown', second, null], kind);
+    assert.deepEqual([run({ ...c, do: 'settle', gen: first, outcome: { saved: 'w1' } }).state, run({ ...c, do: 'claim' }).op.hevyId], ['saved', 'w1']);
+    // The result that arrived first stays, and nothing about the second attempt can free the row.
+    run({ ...c, do: 'settle', gen: second, outcome: 'refused' }); run({ ...c, do: 'settle', gen: second, outcome: { saved: 'w2' } });
+    assert.equal(run({ ...c, do: 'claim' }).op.hevyId, 'w1');
+    // "It was deleted in Hevy" was said of one result. A newer attempt is not removed by it.
+    run({ ...c, do: 'forget', gen: first }); assert.equal(run({ ...c, do: 'claim' }).go, false);
+    run({ ...c, do: 'forget', gen: second }); assert.equal(run({ ...c, do: 'claim' }).go, true);
+  }
+});
+
+test('register: the age limit and the room only stop new writes', () => {
+  const run = register();
+  assert.deepEqual(run({ do: 'claim', old: true }), { go: false, no: 'too_old' });
+  const { gen } = run({ do: 'claim' });
+  assert.equal(run({ do: 'claim', old: true }).op.state, 'sending', 'it is on its way, so it is not "never sent"');
+  run({ do: 'settle', gen, outcome: 'unknown' });
+  for (let i = 1; i < MAX_ROWS; i++) assert.equal(run({ do: 'claim', id: `r${i}`, print: `P${i}` }).go, true);
+  assert.deepEqual(run({ do: 'claim', id: 'x', print: 'X' }), { go: false, no: 'register_full' });
+  assert.deepEqual(run({ do: 'look', id: 'x', print: 'X' }), { no: 'register_full' });
+  assert.equal(run({ do: 'look' }).state, 'unknown', 'what is on record can still be checked');
+  run({ do: 'settle', gen, outcome: 'absent' });
+  assert.equal(run({ do: 'claim' }).go, true, 'and sent again, because it takes no more room');
+});
+
+test('register: a table from before the attempts had a code is completed, and keeps its rows', () => {
+  const store = new LocalStorage();
+  store.sql.exec(`CREATE TABLE op (kind TEXT NOT NULL, id TEXT NOT NULL, print TEXT NOT NULL, state TEXT NOT NULL, hevy_id TEXT, at INTEGER NOT NULL, touched INTEGER NOT NULL, scan TEXT, PRIMARY KEY (kind, id)) WITHOUT ROWID`);
+  store.sql.exec(`INSERT INTO op VALUES ('workout', 'a', 'P', 'unknown', NULL, 0, 0, NULL)`);
+  const run = register(store), row = run({ do: 'look' });
+  assert.deepEqual([row.state, row.gen], ['unknown', '']);
+  run({ do: 'settle', gen: '', outcome: 'absent' });
+  assert.equal(run({ do: 'claim' }).go, true);
+  assert.equal(run({ do: 'settle', gen: '', outcome: 'absent' }).state, 'sending');
 });
 
 test('register: old rows are removed, an empty one disappears, and it still works afterwards', async () => {
   const store = new LocalStorage(), l = new Ledger(store);
-  const ask = async (c: object) => (await l.fetch(new Request('https://ledger/', { method: 'POST', body: JSON.stringify({ kind: 'workout', print: 'P', ...c }) }))).json();
+  const ask = async (c: object) => (await l.fetch(new Request('https://ledger/', { method: 'POST', body: JSON.stringify({ kind: 'workout', print: 'P', old: false, ...c }) }))).json();
   await ask({ do: 'claim', id: 'a', now: 1000 });
   await ask({ do: 'claim', id: 'b', print: 'Q', now: 5000 });
   assert.equal(store.alarmAt, 1000 + KEEP_MS);
@@ -64,7 +118,7 @@ test('register: old rows are removed, an empty one disappears, and it still work
   assert.equal(store.alarmAt, 5000 + KEEP_MS);
   await l.alarm(5000 + KEEP_MS);
   assert.throws(() => store.sql.exec('SELECT * FROM op'), /no such table/);
-  assert.deepEqual(await ask({ do: 'claim', id: 'a', now: 9000 }), { go: true });
+  assert.equal((await ask({ do: 'claim', id: 'a', now: 9000 })).go, true);
 });
 
 test('register: what it stores holds no training data, no name and no Hevy user id', async () => {
@@ -73,7 +127,39 @@ test('register: what it stores holds no training data, no name and no Hevy user 
   assert.equal((await look(b, s)).why, 'searching');
   const all = JSON.stringify(b.ledger.rows()) + b.ledger.seen.join() + [...b.ledger.objects.keys()].join();
   for (const word of ['user-a', 'demo_a', s.account, 'GYM-A', 'Sled', 'MOCK', 'Half', String(session().startedAt), 'DO-NOT-LEAK']) assert.ok(!all.includes(word), word);
-  assert.deepEqual(Object.keys(b.ledger.rows()[0]!), ['kind', 'id', 'print', 'state', 'hevy_id', 'at', 'touched', 'scan']);
+  assert.deepEqual(Object.keys(b.ledger.rows()[0]!), ['kind', 'id', 'print', 'state', 'hevy_id', 'at', 'touched', 'scan', 'gen']);
+  // What it does hold, so that docs/SECURITY.md and the privacy page can say it exactly.
+  const scan = () => JSON.parse(String(b.ledger.rows()[0]!.scan));
+  assert.deepEqual(Object.keys(scan()), ['from', 'page', 'pages', 'total', 'ids', 'last', 'steady', 'maybe']);
+  assert.ok(scan().ids.every((i: string) => i.length <= 13));
+  const c = await lost('drop_after', (x) => { x.mock.descriptionLimit = 20; });
+  c.b.mock.workouts[0].exercises.pop(); c.b.mock.workouts[0].id = 'workout-1-with-a-long-id';
+  c.b.mock.workouts[0].start_time = new Date(Date.parse(c.b.mock.workouts[0].start_time) + 3_600_000).toISOString();
+  c.b.mock.addLater(150, session().startedAt - 20_000);
+  assert.equal((await look(c.b, c.s)).why, 'searching');
+  assert.equal(JSON.parse(String(c.b.ledger.rows()[0]!.scan)).maybe, 'workout-1-with-a-long-id', 'a possible match is kept with its whole id');
+});
+
+test('a very long list: what one search keeps has a limit, and past it "not there" is never concluded', async () => {
+  const { b, s } = await lost('drop_before');
+  b.mock.addLater(MAX_SCAN + 1, session().startedAt - 29 * 86_400_000);
+  b.time += 3 * MIN;
+  let r: any, longest = 0;
+  do { r = await look(b, s); longest = Math.max(longest, String(b.ledger.rows()[0]!.scan ?? '').length); } while (r.why === 'searching');
+  assert.equal(r.why, 'too_long');
+  assert.ok(longest < 90_000, `${longest} characters`);
+  assert.equal((await b.save(s)).body.error, 'pending');
+});
+
+test('limit: with another SESSION_KEY the register starts empty, so a pending save is not recognised', async () => {
+  const { b, s } = await lost('drop_after');
+  b.env.SESSION_KEY = 'z'.repeat(48); b.jar.clear(); b.mock.used.clear();
+  const t = await b.connect();
+  assert.notEqual(t.account, s.account);
+  assert.equal((await b.post('/api/workouts', t, body(s))).body.error, 'other_account', 'what the browser kept is refused');
+  // docs/SECURITY.md says it: nothing is searched for first. If this ever changes, change the document.
+  assert.equal((await b.save(t)).res.status, 201);
+  assert.equal(b.mock.workouts.length, 2);
 });
 
 // ---------------------------------------------------------------- saving
@@ -269,13 +355,18 @@ test('each new sign-in has its own time, so a reconnection can be told from a re
 });
 
 // ---------------------------------------------------------------- routines
-test('routines: found by their code, or by their exercises when the title was cut', async () => {
-  for (const titleLimit of [Infinity, 7]) {
+test('routines: found by the id in the title; if the title was cut, the athlete says whether it is that one', async () => {
+  for (const titleLimit of [Infinity, 18, 7]) {
     const b = new Browser(), s = await b.connect();
     b.mock.titleLimit = titleLimit; b.mock.fault = 'drop_after';
     await b.post('/api/routines', s, routine(s));
     b.mock.fault = null;
     assert.equal((await b.post('/api/routines', s, routine(s))).body.error, 'pending');
+    if (titleLimit < Infinity) {
+      const r = await lookRoutine(b, s);
+      assert.deepEqual([r.why, r.candidate.id], ['possible_match', 'routine-1'], b.mock.routines[0].title);
+      assert.equal((await lookRoutine(b, s, { accept: 'routine-1' })).state, 'saved');
+    }
     assert.deepEqual([(await lookRoutine(b, s)).state, b.mock.routines.length], ['saved', 1]);
     assert.equal((await b.post('/api/routines', s, routine(s))).body.id, 'routine-1');
   }
@@ -312,7 +403,10 @@ test('evidence for a routine', () => {
   const r: SavedRoutine = { id: 'r', title: sent.routine.title, created_at: '2027-01-08T12:00:01Z', exercises: sent.routine.exercises };
   const e = (o: Partial<SavedRoutine>) => routineEvidence('k3f9aaaaaa', sent, at, { ...r, ...o });
   assert.equal(e({}), 'same');
-  assert.equal(e({ title: 'Race' }), 'same');
+  assert.equal(e({ title: 'Race #k3f9aaaaaa', exercises: [], created_at: 'undefined' }), 'same', 'the whole id is enough');
+  for (const title of ['No Sled Half #k3f9', 'No Sled Half #k', 'Race']) assert.equal(e({ title }), 'maybe', `${title}: the same work is not proof`);
+  assert.equal(e({ title: 'No Sled Half #k3f9', created_at: '2026-01-01T12:00:00Z', exercises: [] }), 'maybe', 'nor is an old one with the same beginning proof of the contrary');
+  assert.equal(e({ title: 'No Sled Half #k3f9bbbbbb' }), null, 'the id of another one');
   assert.equal(e({ title: 'Race', exercises: r.exercises.slice(1) }), 'maybe');
   assert.equal(e({ title: 'Race', created_at: 'undefined' }), 'maybe');
   assert.equal(e({ title: 'No Sled Half #zzzz' }), null);

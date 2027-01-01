@@ -151,6 +151,6 @@ export function cleanMachine(s: string): string | null {
   const plain = s.normalize('NFD').replace(/\p{M}+/gu, '').toUpperCase();
   if (/(?![A-Z0-9])[\p{L}\p{N}]/u.test(plain)) throw new TypeError('Machine name: use letters from A to Z and digits.');
   const name = plain.replace(/[^A-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-  if (name.length > MACHINE_MAX) throw new TypeError(`Machine name: ${MACHINE_MAX} characters at most.`);
+  if (name.length > MACHINE_MAX) throw new TypeError(`Machine name: ${MACHINE_MAX} characters at most. This one has ${name.length}.`);
   return name || null;
 }

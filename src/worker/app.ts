@@ -29,10 +29,18 @@ export interface Deps {
 
 const SESSION = '__Host-ns_session', STATE = '__Host-ns_state';
 const STATE_TTL_S = 600, MAX_BODY = 32_768, MAX_COOKIE = 3_900;
-/** A workout older than this is not accepted, so no save can come back after its row was removed (KEEP_MS). */
+/**
+ * A workout older than this is not written, so no save can come back after its row was removed
+ * (KEEP_MS). It limits new writes only: a save already on record can be checked and answered.
+ */
 const MAX_AGE_MS = 30 * 86_400_000;
 /** Pages of Hevy history read per request. Keeps well inside 50 outgoing requests and 10 ms of CPU. */
 const PAGES_PER_CHECK = 10;
+/**
+ * Workouts noted down in one search: 80 kB of shortened ids. In a longer list a match is still found,
+ * but "it is not there" is never concluded.
+ */
+export const MAX_SCAN = 5_000;
 const RETURN_TO = ['/', '/check'] as const;
 
 interface Session { token: string; userId: string; username: string; exp: number; csrf: string; /** When this sign-in was completed. */ since: number }
@@ -63,6 +71,9 @@ const cookie = (name: string, value: string, maxAge: number) => `${name}=${value
 const drop = (name: string) => cookie(name, '', 0);
 const readCookie = (req: Request, name: string) =>
   (req.headers.get('cookie') ?? '').split(/;\s*/).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
+
+/** The page says whose data it is showing. The cookie may already belong to another account. */
+const otherThan = (req: Request, account: string) => { const shown = req.headers.get('x-ns-account'); return shown !== null && !sameText(shown, account); };
 
 class BadRequest extends Error {}
 const need = (ok: unknown): void => { if (!ok) throw new BadRequest(); };
@@ -102,10 +113,15 @@ function loadsOf(x: unknown): Partial<Record<StationNo, number | null>> {
 type Item = SavedWorkout | SavedRoutine;
 interface Operation {
   kind: Kind; id: string; print: string; sentAt: number; accept: string | undefined;
+  /** Too old for a new write. */
+  old: boolean;
   build(id: string): WorkoutPayload | RoutinePayload;
   hevy: ReturnType<typeof hevy>; ledger: LedgerClient;
 }
-/** Progress of a search through the whole history. Shortened ids only, deleted when it ends. */
+/**
+ * Progress of a search through the whole history. `ids` are shortened. `maybe` is the whole id of a
+ * possible match, because it has to be read again. Deleted when the search ends.
+ */
 interface Scan { from: number; page: number; pages: number; total: number | null; ids: string[]; last: number; steady: boolean; maybe: string | null }
 
 /** The body as text, or null if it has more than MAX_BODY bytes. Stops reading as soon as it does. */
@@ -177,14 +193,14 @@ export function createApp(deps: Deps) {
       need(sentAt === undefined || (Number.isInteger(sentAt) && (sentAt as number) > 0));
       need(accept === undefined || (typeof accept === 'string' && TEMPLATE_ID.test(accept)));
       if (body.account !== (await accountTag(env.SESSION_KEY, s.userId))) return json({ error: 'other_account' }, 409);
-      let id: string, build: (id: string) => WorkoutPayload | RoutinePayload;
+      let id: string, old = false, build: (id: string) => WorkoutPayload | RoutinePayload;
       if (kind === 'workout') {
         const b = keysOnly(body, ['account', 'confirmed', 'performed', 'record', 'mapping']);
         // The athlete confirms the save, and confirms that the work was really done.
         need(b.performed === true);
         const record = validateRecord(b.record), mapping = mappingOf(b.mapping), start = record.startedAt * 1000;
         need(start <= deps.now() + 60_000);
-        if (start < deps.now() - MAX_AGE_MS) return json({ error: 'too_old' }, 422);
+        old = start < deps.now() - MAX_AGE_MS;
         id = record.id; build = (x) => buildWorkout({ ...record, id: x }, mapping);
       } else {
         const b = keysOnly(body, ['account', 'confirmed', 'id', 'plan', 'mapping', 'loads']);
@@ -194,7 +210,7 @@ export function createApp(deps: Deps) {
       }
       build(id);
       return {
-        kind, id, build, accept: accept as string | undefined, sentAt: Math.min((sentAt as number | undefined) ?? deps.now(), deps.now()),
+        kind, id, build, old, accept: accept as string | undefined, sentAt: Math.min((sentAt as number | undefined) ?? deps.now(), deps.now()),
         // The content without the id, so the same workout is recognised under another one.
         print: await tag(env.SESSION_KEY, 'content', `${kind}:${JSON.stringify(build('0000000000'))}`, 16),
         hevy: hevy(deps.fetch, s.token), ledger: ledgerOf(env.LEDGER, await tag(env.SESSION_KEY, 'ledger', s.userId, 32)),
@@ -209,46 +225,61 @@ export function createApp(deps: Deps) {
 
   /** One write per operation. Everything else is an answer about the write that already exists. */
   async function write(o: Operation, ctx?: Context): Promise<Response> {
-    let claim = await o.ledger.claim(o.kind, o.id, o.print, deps.now());
-    if (!claim.go && !('conflict' in claim) && claim.op.state === 'saved' && claim.op.id !== o.id && (await isGone(o, claim.op.hevyId!))) {
+    let claim = await o.ledger.claim(o.kind, o.id, o.print, o.old, deps.now());
+    if (!claim.go && 'op' in claim && claim.op.state === 'saved' && claim.op.id !== o.id && (await isGone(o, claim.op.hevyId!))) {
       // The athlete deleted that copy in Hevy and is now confirming a new save.
-      await o.ledger.forget(o.kind, claim.op.id, deps.now());
-      claim = await o.ledger.claim(o.kind, o.id, o.print, deps.now());
+      await o.ledger.forget(o.kind, claim.op.id, claim.op.gen, deps.now());
+      claim = await o.ledger.claim(o.kind, o.id, o.print, o.old, deps.now());
     }
     if (!claim.go) {
-      if ('conflict' in claim) return json({ error: 'conflict' }, 409);
+      if ('no' in claim) return json({ error: claim.no }, { conflict: 409, too_old: 422, register_full: 503 }[claim.no]);
       if (claim.op.state === 'saved') return json({ ...saved(o, claim.op), replayed: true }, 200);
       return json({ error: 'pending', op: claim.op.id }, 409);
     }
-    const payload = o.build(o.id);
+    const payload = o.build(o.id), { gen } = claim;
     const work = (async () => {
       let id: string;
       try { id = await o.hevy.create(o.kind, payload); } catch (e) {
         // From here on the request may have reached Hevy. Only an explicit refusal says otherwise.
         const code = e instanceof HevyError ? e.code : 'unknown_outcome';
-        await note(o.ledger.settle(o.kind, o.id, code === 'unknown_outcome' ? 'unknown' : 'refused', deps.now()));
+        await note(o.ledger.settle(o.kind, o.id, gen, code === 'unknown_outcome' ? 'unknown' : 'refused', deps.now()));
         throw e instanceof HevyError ? e : new HevyError('unknown_outcome', 502);
       }
-      await note(o.ledger.settle(o.kind, o.id, { saved: id }, deps.now()));
+      await note(o.ledger.settle(o.kind, o.id, gen, { saved: id }, deps.now()));
       return id;
     })();
     ctx?.waitUntil(work.catch(() => {}));
     return json({ id: await work, op: o.id, sent: payload, at: deps.now() }, 201);
   }
 
-  /** Looks for an unresolved save in Hevy. Never writes there. */
+  /** What the register knows without looking in Hevy. null if it has to be looked up. */
+  function known(o: Operation, op: Op): Response | null {
+    if (op.state === 'saved') return json({ state: 'saved', ...saved(o, op) });
+    if (op.state === 'absent') return json({ state: 'not_found', op: op.id });
+    return op.state === 'sending' ? json({ state: 'pending', why: 'in_progress', op: op.id }) : null;
+  }
+
   async function check(o: Operation): Promise<Response> {
     const op = await o.ledger.look(o.kind, o.id, o.print, deps.now(), o.sentAt);
     if (!op) return json({ error: 'conflict' }, 409);
-    if (op.state === 'saved') return json({ state: 'saved', ...saved(o, op) });
-    if (op.state === 'absent') return json({ state: 'not_found', op: op.id });
-    if (op.state === 'sending') return json({ state: 'pending', why: 'in_progress', op: op.id });
+    if ('no' in op) return json({ error: op.no }, 503);
+    try { return known(o, op) ?? (await search(o, op)); } catch (e) {
+      // Not an empty list, and not a failure to hide: nothing is known, so nothing changes.
+      if (e instanceof HevyError && e.code === 'unreadable') return json({ state: 'pending', why: 'unreadable', op: op.id });
+      throw e;
+    }
+  }
 
+  /**
+   * Looks for an unresolved save in Hevy. Never writes there. Other requests go on meanwhile, so
+   * everything it learns is filed under the attempt it began with (`op.gen`).
+   */
+  async function search(o: Operation, op: Op): Promise<Response> {
     const sent = o.build(op.id);
     const evidence = (x: Item): Evidence => ('workout' in sent ? workoutEvidence(op.id, sent, x as SavedWorkout) : routineEvidence(op.id, sent, op.at, x as SavedRoutine));
     const found = async (hevyId: string) => {
-      await o.ledger.settle(o.kind, op.id, { saved: hevyId }, deps.now());
-      return json({ state: 'saved', ...saved(o, { ...op, hevyId }) });
+      const now = await o.ledger.settle(o.kind, op.id, op.gen, { saved: hevyId }, deps.now());
+      return json({ state: 'saved', ...saved(o, now?.state === 'saved' ? now : { ...op, hevyId }) });
     };
     const one = (id: string): Promise<Item> => (o.kind === 'workout' ? o.hevy.workout(id) : o.hevy.routine(id));
     // The athlete looked at a doubtful candidate and says it is this session.
@@ -257,8 +288,9 @@ export function createApp(deps: Deps) {
     const count = () => (o.kind === 'workout' ? o.hevy.workoutCount() : Promise.resolve(null));
     let scan: Scan;
     if (op.scan) scan = JSON.parse(op.scan) as Scan; else {
+      // The first page is read whatever the count says: a count of zero proves nothing on its own.
       const from = deps.now(), total = await count();
-      scan = { from, page: 1, pages: total === 0 ? 0 : 1, total, ids: [], last: 0, steady: true, maybe: null };
+      scan = { from, page: 1, pages: 1, total, ids: [], last: 0, steady: true, maybe: null };
     }
     for (let n = 0; n < PAGES_PER_CHECK && scan.page <= scan.pages; n++, scan.page++) {
       const x = o.kind === 'workout' ? await o.hevy.workouts(scan.page) : await o.hevy.routines(scan.page);
@@ -266,30 +298,34 @@ export function createApp(deps: Deps) {
         const e = evidence(item);
         if (e === 'same') return found(item.id);
         if (e === 'maybe') scan.maybe ??= item.id;
-        scan.ids.push(item.id.slice(0, 13));
+        if (scan.ids.length < MAX_SCAN) scan.ids.push(item.id.slice(0, 13)); else scan.steady = false;
       }
-      if (!Number.isInteger(x.pageCount) || (scan.page > 1 && x.pageCount !== scan.pages)) scan.steady = false;
-      scan.pages = Number(x.pageCount) || scan.pages;
+      if (scan.page > 1 && x.pageCount !== scan.pages) scan.steady = false;
+      scan.pages = x.pageCount;
       scan.last = x.items.length;
     }
     const checked = scan.ids.length, pending = (why: string, more: object = {}) => json({ state: 'pending', why, op: op.id, checked, ...more });
     if (scan.page <= scan.pages) {
-      await o.ledger.scan(o.kind, op.id, JSON.stringify(scan), deps.now());
+      await o.ledger.scan(o.kind, op.id, op.gen, JSON.stringify(scan), deps.now());
       return pending('searching', { total: scan.total });
     }
-    await o.ledger.scan(o.kind, op.id, null, deps.now());
+    await o.ledger.scan(o.kind, op.id, op.gen, null, deps.now());
     if (scan.maybe) {
       const m = await one(scan.maybe);
       return pending('possible_match', { candidate: { id: m.id, title: m.title, when: 'start_time' in m ? m.start_time : m.created_at } });
     }
-    // Complete only if every item was seen once and the list did not move meanwhile.
+    // Complete only if every item was seen once, the list did not move meanwhile, and the number of
+    // items, the number of pages and the count all say the same.
     const total = o.kind === 'workout' ? await count() : (scan.pages - 1) * PAGE_SIZE + scan.last;
-    const complete = scan.steady && total !== null && new Set(scan.ids).size === total && checked === total && (o.kind !== 'workout' || scan.total === total);
-    if (!complete) return pending('incomplete');
+    const complete = scan.steady && total !== null && new Set(scan.ids).size === total && checked === total
+      && scan.pages === Math.max(1, Math.ceil(total / PAGE_SIZE)) && (o.kind !== 'workout' || scan.total === total);
+    if (!complete) return pending(checked >= MAX_SCAN ? 'too_long' : 'incomplete');
     // A search that began before the first request had time to arrive proves nothing.
     if (scan.from < op.at + QUIET_MS) return pending('too_soon', { waitS: Math.ceil(Math.max(op.at + QUIET_MS - deps.now(), 1000) / 1000) });
-    await o.ledger.settle(o.kind, op.id, 'absent', deps.now());
-    return json({ state: 'not_found', op: op.id, checked });
+    // The register has the last word: this attempt may be over, and another one on its way.
+    const now = await o.ledger.settle(o.kind, op.id, op.gen, 'absent', deps.now());
+    if (now?.state === 'absent') return json({ state: 'not_found', op: op.id, checked });
+    return (now && known(o, now)) ?? pending('incomplete');
   }
 
   async function api(req: Request, env: Env, url: URL, ctx?: Context): Promise<Response> {
@@ -300,7 +336,10 @@ export function createApp(deps: Deps) {
     }
     if (path === '/api/logout' && req.method === 'POST') {
       if (req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
-      return json({ connected: false }, 200, [drop(SESSION), drop(STATE)]);
+      const s = await session(req, env), account = s && (await accountTag(env.SESSION_KEY, s.userId));
+      if (account && otherThan(req, account)) return json({ error: 'other_account' }, 409);
+      // Whose connection was closed, and when, on the clock that also dates saves and sign-ins.
+      return json({ connected: false, account, at: deps.now() }, 200, [drop(SESSION), drop(STATE)]);
     }
     const [, list, looking] = path.match(/^\/api\/(workouts|routines)(\/check)?$/) ?? [];
     if (req.method === 'POST' && list) {
@@ -311,11 +350,13 @@ export function createApp(deps: Deps) {
 
     const s = await session(req, env);
     if (!s) return json({ error: 'reauth' }, 401);
+    if (otherThan(req, await accountTag(env.SESSION_KEY, s.userId))) return json({ error: 'other_account' }, 409);
     const h = hevy(deps.fetch, s.token);
     const page = Number(url.searchParams.get('page') ?? 1);
     if (!Number.isInteger(page) || page < 1 || page > 1000) return json({ error: 'invalid' }, 422);
     if (path === '/api/templates') return json(await h.templates(page));
     if (path === '/api/workouts') return json(await h.workouts(page));
+    if (path === '/api/workouts/count') return json({ count: await h.workoutCount() });
     if (path === '/api/routines') return json(await h.routines(page));
     const [, kind, id] = path.match(/^\/api\/(workouts|history)\/([A-Za-z0-9-]{1,64})$/) ?? [];
     if (kind === 'workouts') return json(await h.workout(id!));

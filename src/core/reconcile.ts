@@ -26,17 +26,20 @@ export function workoutEvidence(id: string, sent: WorkoutPayload, w: SavedWorkou
   return apart <= DAY && (w.title.startsWith('No Sled') || sameWork(sent.workout.exercises, w.exercises)) ? 'maybe' : null;
 }
 
-const CODE = /#([a-z0-9]{4})\b/;
-/** Routines have no description to hold a marker, only the code in the title. `sentAt` is in milliseconds. */
+const CODE = /#([a-z0-9]+)/;
+/**
+ * Routines have no description to hold a marker, only the id in the title. Only the whole id proves
+ * that it is ours. The start of it, the same exercises or a good date are a doubt, and the athlete
+ * decides. `sentAt` is in milliseconds.
+ */
 export function routineEvidence(id: string, sent: RoutinePayload, sentAt: number, r: SavedRoutine): Evidence {
   const code = CODE.exec(r.title)?.[1];
-  if (code === id.slice(0, 4)) return 'same';
+  if (code === id) return 'same';
+  if (code && id.startsWith(code)) return 'maybe';
   if (code && r.title.startsWith('No Sled')) return null;
   const created = Date.parse(r.created_at);
   // A minute of margin for clocks that disagree.
   if (created < sentAt - 60 * SECOND) return null;
-  const work = sent.routine.exercises;
-  if (!Number.isNaN(created) && sameWork(work, r.exercises)) return 'same';
-  const ours = new Set(work.map((e) => e.exercise_template_id));
+  const ours = new Set(sent.routine.exercises.map((e) => e.exercise_template_id));
   return r.title.startsWith('No Sled') || r.exercises.some((e) => ours.has(e.exercise_template_id)) ? 'maybe' : null;
 }
