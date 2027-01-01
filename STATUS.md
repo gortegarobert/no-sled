@@ -1,38 +1,51 @@
 # Status
 
-Updated 1 January 2027, after correcting the re-audit of commit `f64eaa5`.
+Updated 1 January 2027, after the visual system.
 
-**These corrections are on the branch `claude/project-thread-xgk7ut`. They are not merged and not deployed.** Another independent re-audit of them is pending, and it decides which findings are closed.
+**Gate B is open: it can be run, and it has not been run yet.** The owner says that the independent re-audit opened it. Its report is not in this repository. The corrections are merged in `main`, commit `d6f3d4b`.
+
+The public name is now **Roxcost**. Repository, Worker, address, Hevy app and the titles of saved workouts are still no-sled.
 
 | Phase | State |
 | --- | --- |
 | A. Audit and data model | Done |
-| B. Real integration | **Gate not passed.** The re-audit of `f64eaa5` kept it closed, with five findings. It stays closed until they are reproduced as corrected by someone else. Nobody has connected a real account |
-| C. Product interface | Not started. Waits for gate B |
+| B. Real integration | **Gate open, not passed.** It runs after the owner approves the visual system. Nobody has connected a real account |
+| Visual system | Done on the branch `claude/project-thread-87zbwg`. Waits for the approval of the owner |
+| C. Product interface | Not started. Waits for gate B to pass |
 | D. Validation and freeze | Not started |
 | E. Planner and AI | Not started |
 | F. Entry | Not started |
 
+## Visual system
+
+Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privacy`.
+
+- Tokens and components in `src/web/app.css`. Lanes and cost block in `src/web/parts.ts`. All of them, in every state, in `dist/design-sample.html` after a build. It is not deployed.
+- The home page shows the reference case (8 s faster, 15 s slower, 7 s slower overall). The engine compares the two sample sessions during the build.
+- `/check` keeps its order, texts and logic. In `check.ts` and `words.ts` only the name of the product changed, in four messages. The page gained the strip of steps, a "Now" mark, a link to an open preview, and a line that says that Hevy still shows the name No Sled.
+- **Found, and not changed because it is logic:** after one save that went well and a second one without an answer, reloading the page writes "Saved in Hevy" in step 4, which is about the first. The design hides that line while a save is waiting. The report still carries it.
+
+After gate B, with these components: planner, race player, results and demo.
+
 ## Tests of the current code
 
-Run on commit `a51e587`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `2899f68`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
-On the owner's computer (Windows 11 ARM64, Node 26.15.1, npm 11.21.3):
+On the owner's computer (Windows 11 ARM64, Node 26.15.1):
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test`: 220 tests, including 6,144 planner cases and 20,000 random races | Simulated Hevy, Node | 220 of 220 |
+| `npm test` | Simulated Hevy, Node | 223 of 223 |
 | `npm run typecheck`, `npm run build` | | Pass |
-| `npm run test:worker`: built Worker and Durable Object, and the update of the deployed version on the same storage | Simulated Hevy, local workerd, clock moved 2 minutes | 14 of 14 |
-| The same with `REAL_CLOCK=1`, which waits those 2 minutes each time | Simulated Hevy, local workerd | 14 of 14 |
-| `npm run test:browser`: 68 flows at 320, 390 and 430 px, and the network guard | Simulated Hevy, automated Edge 159.0.4402.78 | 205 of 205 |
-| `npm run test:mutants -- --browser`: deliberate bugs in the engine, the server and the page, each one caught by an assertion | Simulated Hevy, Node and automated Edge | 81 of 81 caught |
+| `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd, clock moved 2 minutes | 14 of 14 |
+| `npm run test:browser`: 73 flows at 320, 390 and 430 px, and the network guard. The three widths ran at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 219 of 219, and the guard |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 81 of 81 caught |
 | Real Hevy account | | **Not done** |
-| Physical phone | | **Not done** |
+| Physical phone, and the fonts of iPhone and Android | | **Not done** |
 
-The same commit also passed on GitHub Actions, on Linux x64 with Chrome and on Windows x64 with Edge: every step of the workflow, whose deliberate bugs are the 56 that need no browser. [Run 53202992675](https://github.com/gortegarobert/no-sled/actions/runs/53202992675).
+Five of those flows are new and measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width.
 
-### Before and after
+## Corrections of the re-audit, before and after
 
 The findings were written as tests before any correction, in commit `abf35b5`, which changes nothing under `src/`:
 
@@ -46,7 +59,7 @@ Four more flows were added with the corrections, for the same mistakes in other 
 
 ## Findings of the re-audit of `f64eaa5`
 
-Corrected on the branch and tested with a simulated Hevy. **Open until the next independent verdict.**
+Corrected, tested with a simulated Hevy and merged. The owner says that the independent verdict accepted them.
 
 | Finding | What changed |
 | --- | --- |
@@ -61,7 +74,7 @@ Two assertions of earlier rounds asked for the wrong thing and were changed, wit
 
 ## Findings of the second audit
 
-Of commit `5d07e2f`. Corrected on the branch. The re-audit reported the five above, and its verdict is what counts for the rest.
+Of commit `5d07e2f`. Corrected and merged. The re-audit reported the five above.
 
 | Finding | What changed |
 | --- | --- |
@@ -84,6 +97,7 @@ The other findings of the first audit (A2, M3, M4, B1 to B6) keep their tests, a
 
 Not repeated on the current code, or replaced.
 
+- Commit `a51e587`, after the re-audit: 220 tests, 14 steps in workerd (also with the real clock), 205 browser checks and 81 deliberate bugs on the owner's computer, and [run 53202992675](https://github.com/gortegarobert/no-sled/actions/runs/53202992675) on GitHub Actions.
 - Commit `88b8805`, after the second audit: 170 tests, 7 steps in workerd, 127 browser checks and 52 deliberate bugs on the owner's computer, and [run 53194998147](https://github.com/gortegarobert/no-sled/actions/runs/53194998147) on GitHub Actions. All of it passed, and the re-audit still found the five failures above.
 - Commit `66b7ee7`, after the first audit: 144 tests, 3 steps in workerd, 76 browser checks and 23 deliberate bugs on GitHub Actions (Linux with Chrome, Windows with Edge), and 28 deliberate bugs with the browser ones in a Linux container. [Run 53187025529](https://github.com/gortegarobert/no-sled/actions/runs/53187025529). All of it passed, and the second audit still found the failures above.
 - Before the first audit: 69 tests (54 of logic, 15 of the server) and 10 browser flows. The flows ran at 390 px only; 320 and 430 px were checked only for size. On Chrome that check opened connections to hevy.com, and on Edge it reached Hevy's sign-in page.
@@ -99,12 +113,12 @@ The OAuth app "No Sled" exists, created with a free Hevy account.
 
 ## Deployment
 
-What is in production is `main`, commit `5d07e2f`, **without** the corrections of the second audit nor those of the re-audit.
+What is in production is `main`, commit `d6f3d4b`, with the corrections of the re-audit. Checked on 1 January 2027: the script that `/check` serves is byte for byte the one built from that commit. The code of the Worker itself cannot be compared from outside.
 
 Cloudflare Workers Builds deploys every push to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
 
 - Worker `no-sled`: https://no-sled.iap-enlace.workers.dev
-- Last deployment verified: commit `08e8db5`, Cloudflare version `66682eb5`, 1 January 2027. `/check` and `/privacy` load with the corrected code, and `/check` says "Not connected". Nobody has signed in or saved anything there since
+- Before that, commit `08e8db5`, Cloudflare version `66682eb5`, 1 January 2027. `/check` and `/privacy` loaded, and `/check` said "Not connected". Nobody has signed in or saved anything there since
 - That deploy included the Durable Object class `WriteLedger`. Cloudflare accepted it, but the register has not been used in production yet: it starts with the first save
 - Cloudflare cannot go back to a version from before that deploy. A mistake is corrected with a new commit
 - Secrets present by name: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `SESSION_KEY`
@@ -122,7 +136,7 @@ Not checked: the bypass list, which GitHub shows only to the owner. It should be
 
 ## Gate B checklist
 
-Nothing here starts before the re-audit opens the gate.
+The gate is open. It runs after the owner approves the visual system.
 
 Stop date: 8 January 2027.
 
