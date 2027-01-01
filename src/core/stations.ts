@@ -30,7 +30,10 @@ export interface StationOption {
   basis: Basis;
   load: LoadKind;
   perHand: boolean;
-  /** Results depend on the specific machine, so comparisons must match it. */
+  /**
+   * Results depend on the specific machine, band, pulley or floor, so a comparison needs it named
+   * and equal. Cable stacks and bands are included: neither number nor tension travels between them.
+   */
   machine: boolean;
   trains: string;
   changes: string;
@@ -54,9 +57,9 @@ export const OPTIONS: readonly StationOption[] = [
   ...at(1,
     { code: 'ski', name: 'SkiErg', needs: ['skierg'], unit: 'm', full: 1000, basis: 'race', load: 'none', trains: 'Upper-body pulling under breathing stress.', changes: SAME, estimateS: 300, hevyTitles: ['Ski Machine', 'SkiErg', 'Ski Erg'] },
     { code: 'rw1', name: 'RowErg in place of SkiErg', needs: ['rowerg'], unit: 's', full: 300, basis: 'independent', load: 'none', trains: 'Sustained pulling and breathing.', changes: 'Legs do far more of the work.', estimateS: 300, hevyTitles: ['Rowing Machine', 'RowErg'] },
-    { code: 'sap', name: 'Straight-Arm Cable Pulldown', needs: ['cable'], unit: 'reps', full: 80, basis: 'independent', load: 'self', trains: 'The lat and trunk pattern of the ski stroke.', changes: 'Much lower breathing demand.', estimateS: 240, hevyTitles: ['Straight Arm Lat Pulldown (Cable)'] },
+    { code: 'sap', name: 'Straight-Arm Cable Pulldown', needs: ['cable'], unit: 'reps', full: 80, basis: 'independent', load: 'self', machine: true, trains: 'The lat and trunk pattern of the ski stroke.', changes: 'Much lower breathing demand.', estimateS: 240, hevyTitles: ['Straight Arm Lat Pulldown (Cable)'] },
     { code: 'bkp', name: 'Air Bike in place of SkiErg', needs: ['airBike'], unit: 's', full: 300, basis: 'independent', load: 'none', trains: 'Arms and breathing together.', changes: 'No ski stroke, legs assist.', estimateS: 300, hevyTitles: ['Air Bike'] },
-    { code: 'bpd', name: 'Banded Straight-Arm Pulldown', needs: ['bandAnchored'], unit: 'reps', full: 100, basis: 'independent', load: 'none', trains: 'The pulling pattern of the ski stroke.', changes: 'Band tension is not a measurable load.', estimateS: 240, hevyTitles: ['Straight Arm Pulldown (Band)'] },
+    { code: 'bpd', name: 'Banded Straight-Arm Pulldown', needs: ['bandAnchored'], unit: 'reps', full: 100, basis: 'independent', load: 'none', machine: true, trains: 'The pulling pattern of the ski stroke.', changes: 'Band tension is not a measurable load.', estimateS: 240, hevyTitles: ['Straight Arm Pulldown (Band)'] },
     { code: 'mtc', name: 'Mountain Climbers', needs: [], unit: 's', full: 240, basis: 'independent', load: 'none', trains: 'Trunk work under breathing stress.', changes: 'No pulling at all.', estimateS: 240, hevyTitles: ['Mountain Climber'] }),
   ...at(2,
     { code: 'spu', name: 'Sled Push', needs: ['sled', 'space'], unit: 'm', full: 50, basis: 'race', load: 'race', machine: true, trains: 'Leg drive under heavy load.', changes: 'Floor friction changes the feel. Compare only on the same surface.', estimateS: 180, hevyTitles: ['Sled Push'] },
@@ -70,7 +73,7 @@ export const OPTIONS: readonly StationOption[] = [
     { code: 'cbr', name: 'Seated Cable Row', needs: ['cable'], unit: 'reps', full: 60, basis: 'independent', load: 'self', machine: true, trains: 'Repeated horizontal pulling.', changes: `Seated, no walking back. ${NOT_RACE}`, estimateS: 210, hevyTitles: ['Seated Cable Row - V Grip (Cable)', 'Seated Row (Cable)'] },
     { code: 'dbr', name: 'Dumbbell Row', needs: ['dumbbells'], unit: 'reps', full: 80, basis: 'independent', load: 'self', perHand: true, trains: 'Pulling strength and grip.', changes: `One arm at a time. ${NOT_RACE}`, estimateS: 240, hevyTitles: ['Dumbbell Row', 'Bent Over Row (Dumbbell)'] },
     { code: 'kbr', name: 'Kettlebell Row', needs: ['kettlebells'], unit: 'reps', full: 80, basis: 'independent', load: 'self', perHand: true, trains: 'Pulling strength and grip.', changes: `One arm at a time. ${NOT_RACE}`, estimateS: 240, hevyTitles: ['Kettlebell Row'] },
-    { code: 'bdr', name: 'Banded Row', needs: ['bandAnchored'], unit: 'reps', full: 100, basis: 'independent', load: 'none', trains: 'The pulling pattern.', changes: 'Band tension is not a measurable load.', estimateS: 210, hevyTitles: ['Seated Row (Band)', 'Row (Band)'] }),
+    { code: 'bdr', name: 'Banded Row', needs: ['bandAnchored'], unit: 'reps', full: 100, basis: 'independent', load: 'none', machine: true, trains: 'The pulling pattern.', changes: 'Band tension is not a measurable load.', estimateS: 210, hevyTitles: ['Seated Row (Band)', 'Row (Band)'] }),
   ...at(4,
     { code: 'bbj', name: 'Burpee Broad Jumps', needs: ['space'], unit: 'm', full: 80, basis: 'race', load: 'none', trains: 'Full-body work with a high heart rate.', changes: SAME, estimateS: 300, hevyTitles: ['Burpee Broad Jump'] },
     { code: 'brp', name: 'Burpees on the Spot', needs: [], unit: 'reps', full: 48, basis: 'independent', load: 'none', trains: 'The same down-and-up effort.', changes: 'No broad jump, so no distance.', estimateS: 270, hevyTitles: ['Burpee'] }),

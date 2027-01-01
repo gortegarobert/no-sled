@@ -21,7 +21,9 @@ export const delta = (now: Block, before: Block): Delta => ({
   net: now.totalS - before.totalS,
 });
 
-export type Mismatch = 'division' | 'format' | 'run_mode' | 'exercise' | 'work' | 'load' | 'level' | 'machine' | 'machine_unknown' | 'not_performed';
+/** What a station still needs before its block can be compared with anything. */
+export type Missing = 'level_unknown' | 'load_unknown' | 'machine_unknown';
+export type Mismatch = 'division' | 'format' | 'run_mode' | 'exercise' | 'work' | 'load' | 'level' | 'machine' | 'not_performed' | Missing;
 
 /** Conditions shared by the whole session. */
 export function sessionMismatch(a: SessionRecord, b: SessionRecord): Mismatch | null {
@@ -30,21 +32,43 @@ export function sessionMismatch(a: SessionRecord, b: SessionRecord): Mismatch | 
   if (a.runMode !== b.runMode) return 'run_mode';
   return null;
 }
+/**
+ * What makes the work of a station hard has to be known, not assumed. A level, a weight or a
+ * machine left blank twice is two blanks, not two equal values.
+ */
+export function missingData(p: Performed): Missing[] {
+  const o = optionByCode(p.code);
+  if (!o) return ['machine_unknown'];
+  return [
+    ...(o.load === 'level' && p.level === null ? ['level_unknown' as const] : []),
+    ...((o.load === 'race' || o.load === 'self') && p.loadKg === null ? ['load_unknown' as const] : []),
+    ...(o.machine && p.machine === null ? ['machine_unknown' as const] : []),
+  ];
+}
 export function stationMismatch(a: Performed | null, b: Performed | null): Mismatch | null {
   if (!a || !b) return 'not_performed';
   if (a.code !== b.code) return 'exercise';
-  if (optionByCode(a.code)?.machine) {
-    if (a.machine !== b.machine) return 'machine';
-    // Resistance levels only mean something on one known machine.
-    if (a.level !== null && a.machine === null) return 'machine_unknown';
-  }
+  const unknown = missingData(a)[0] ?? missingData(b)[0];
+  if (unknown) return unknown;
+  if (a.machine !== b.machine) return 'machine';
   if (a.unit !== b.unit || a.value !== b.value) return 'work';
   if (a.loadKg !== b.loadKg) return 'load';
   if (a.level !== b.level) return 'level';
   return null;
 }
+const isMissing = (m: Mismatch | null): m is Missing => m === 'level_unknown' || m === 'load_unknown' || m === 'machine_unknown';
 
-export type BlockStatus = 'valid' | 'baseline' | 'insufficient' | 'different_machine' | 'incompatible_format' | 'incompatible_protocol';
+/** How the work before a block differs. A station that neither session did has not changed. */
+function earlierWork(a: SessionRecord, b: SessionRecord, n: StationNo): { changed: boolean; unknown: boolean } {
+  const diffs = STATIONS.filter((m) => m < n).map((m) => {
+    const x = a.stations[m - 1] ?? null, y = b.stations[m - 1] ?? null;
+    return x || y ? stationMismatch(x, y) : null;
+  });
+  return { changed: diffs.some((d) => d !== null && !isMissing(d)), unknown: diffs.some(isMissing) };
+}
+
+/** missing_data: done, but without the level, weight or machine that would make it comparable. */
+export type BlockStatus = 'valid' | 'baseline' | 'insufficient' | 'missing_data' | 'different_machine' | 'incompatible_format' | 'incompatible_protocol';
 export interface BlockResult {
   station: StationNo;
   status: BlockStatus;
@@ -59,8 +83,10 @@ export interface BlockResult {
   corrected: boolean;
   /** An earlier station changed between the two sessions, so fatigue may differ. */
   earlierChanged: boolean;
+  /** An earlier station lacks data in one of the sessions, so it cannot be said whether it changed. */
+  earlierUnknown: boolean;
 }
-export type SessionStatus = 'baseline' | 'insufficient' | 'different_machine' | 'incompatible_format' | 'valid';
+export type SessionStatus = 'baseline' | 'insufficient' | 'missing_data' | 'different_machine' | 'incompatible_format' | 'valid';
 export interface Analysis {
   status: SessionStatus;
   partial: boolean;
@@ -80,30 +106,39 @@ const blockEdited = (r: SessionRecord, n: StationNo) => {
 };
 
 export function analyse(current: SessionRecord, history: readonly SessionRecord[]): Analysis {
+  const seen = new Set<string>();
   const earlier = history
     .filter((h) => h.id !== current.id && h.startedAt < current.startedAt)
-    .sort((a, b) => b.startedAt - a.startedAt);
+    .sort((a, b) => b.startedAt - a.startedAt)
+    // A session counts once, however many copies of it the history holds.
+    .filter((h) => !seen.has(h.id) && seen.add(h.id));
 
   const blocks = STATIONS.map((n): BlockResult => {
     const now = block(current, n);
     const why = (h: SessionRecord): Mismatch | null =>
       sessionMismatch(current, h) ?? stationMismatch(current.stations[n - 1] ?? null, h.stations[n - 1] ?? null) ?? (block(h, n) ? null : 'not_performed');
-    const empty = { station: n, block: now, reference: null, delta: null, comparable: 0, medianOf3: null, corrected: blockEdited(current, n), earlierChanged: false };
-    if (!now || !current.stations[n - 1]) return { ...empty, status: 'insufficient', reason: 'not_performed' };
+    const empty = { station: n, block: now, reference: null, delta: null, comparable: 0, medianOf3: null, corrected: blockEdited(current, n), earlierChanged: false, earlierUnknown: false };
+    const done = current.stations[n - 1];
+    if (!now || !done) return { ...empty, status: 'insufficient', reason: 'not_performed' };
+    // Said from the first session on: this block cannot be a reference for later ones either.
+    const missing = missingData(done)[0];
+    if (missing) return { ...empty, status: 'missing_data', reason: missing };
     if (!earlier.length) return { ...empty, status: 'baseline', reason: null };
     const ok = earlier.filter((h) => why(h) === null);
     const ref = ok[0];
     if (!ref) {
       const reasons = earlier.map(why);
       // Prefer the closest miss: a different machine says more than a different format.
-      const reason = reasons.find((r) => r === 'machine' || r === 'machine_unknown') ?? reasons[0]!;
+      const reason = reasons.find((r) => r === 'machine') ?? reasons.find(isMissing) ?? reasons[0]!;
       const status: BlockStatus =
-        reason === 'machine' || reason === 'machine_unknown' ? 'different_machine'
+        reason === 'machine' ? 'different_machine'
+        : isMissing(reason) ? 'missing_data'
         : reason === 'division' || reason === 'format' || reason === 'run_mode' ? 'incompatible_format'
         : reason === 'not_performed' ? 'insufficient' : 'incompatible_protocol';
       return { ...empty, status, reason };
     }
     const refBlock = block(ref, n)!;
+    const before = earlierWork(current, ref, n);
     const med = ok.length >= 3 ? median3(ok.slice(0, 3).map((h) => block(h, n)!.totalS)) : null;
     return {
       ...empty, status: 'valid', reason: null,
@@ -111,7 +146,7 @@ export function analyse(current: SessionRecord, history: readonly SessionRecord[
       delta: delta(now, refBlock), comparable: ok.length,
       medianOf3: med === null ? null : { totalS: med, net: now.totalS - med },
       corrected: blockEdited(current, n) || blockEdited(ref, n),
-      earlierChanged: STATIONS.some((m) => m < n && stationMismatch(current.stations[m - 1] ?? null, ref.stations[m - 1] ?? null) !== null),
+      earlierChanged: before.changed, earlierUnknown: before.unknown,
     };
   });
 
@@ -125,9 +160,10 @@ export function analyse(current: SessionRecord, history: readonly SessionRecord[
   return {
     status: valid.length ? 'valid'
       : blocks.every((b) => b.status === 'insufficient') ? 'insufficient'
-      : !earlier.length ? 'baseline'
+      : !earlier.length ? (blocks.some((b) => b.status === 'baseline') ? 'baseline' : 'missing_data')
       : blocks.some((b) => b.status === 'different_machine') ? 'different_machine'
-      : blocks.some((b) => b.status === 'incompatible_format') ? 'incompatible_format' : 'insufficient',
+      : blocks.some((b) => b.status === 'incompatible_format') ? 'incompatible_format'
+      : blocks.some((b) => b.status === 'missing_data') ? 'missing_data' : 'insufficient',
     partial, corrected: current.edited.length > 0, run1S, activeS: activeS(current), blocks,
     sessionDelta: ref && !partial && !isPartial(ref) ? activeS(current) - activeS(ref) : null,
     biggestLoss: worst ? { station: worst.station, net: worst.delta!.net, ...driver(worst.delta!) } : null,

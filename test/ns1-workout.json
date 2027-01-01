@@ -1,0 +1,250 @@
+{
+ "id": "ns1",
+ "title": "No Sled Half Simulation",
+ "description": "No Sled · Half practice simulation · Men Open\nActive 41:27 · Elapsed 41:57 · Roxzone 3:39\nTraining result with my own equipment. Not an official race time.\n\n1. SkiErg: 500 m in 2:20 (logged under \"Ski Machine\")\n2. Treadmill Sled Push: 25 m, machine level 8, machine GYM-A in 1:26 (in place of Sled Push; logged under \"Sled Push\")\n3. Seated Cable Row: 30 reps, machine GYM-A in 2:20 (in place of Sled Pull; logged under \"Seated Row (Cable)\")\n4. Burpee Broad Jumps: 40 m in 2:20 (logged under \"Burpee Broad Jump\")\n5. RowErg: 500 m in 2:20 (logged under \"Rowing Machine\")\n6. Kettlebell Farmers Carry: 100 m, 24 kg per hand in 2:20 (logged under \"Farmers Walk\")\n7. Sandbag Lunges: 50 m, 20 kg in 2:20 (logged under \"Walking Lunge (Sandbag)\")\n8. Wall Balls: 50 reps, 6 kg in 2:20 (logged under \"Wall Ball\")\n\n[NS1|aaaaaaaaaa|MOHT|tqhdog|u|46.f.3w.f.46.c.2e.c.48.f.3w.f.46.f.3w.f.46.f.3w.f.46.f.3w.f.46.f.3w.f.46.f.3w|ski,d3uw;tsp,d6y,l28,mGYM-A;cbr,n8c,mGYM-A;bbj,db4;row,d3uw;fck,drs,w6o;sbl,ddw,w5k;wbl,ndw,w1o||1uur0w6]",
+ "start_time": "2026-12-23T04:26:40Z",
+ "end_time": "2026-12-23T05:08:37Z",
+ "is_private": true,
+ "exercises": [
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-SKI",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 140,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-SLED",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 25,
+     "duration_seconds": null,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 152,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-CROW",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": 30,
+     "distance_meters": null,
+     "duration_seconds": null,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-BBJ",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 40,
+     "duration_seconds": 140,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-ROW",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 140,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-FARM",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": 24,
+     "reps": null,
+     "distance_meters": 100,
+     "duration_seconds": null,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-SBL",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": 20,
+     "reps": null,
+     "distance_meters": 50,
+     "duration_seconds": null,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-RUN",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": null,
+     "reps": null,
+     "distance_meters": 500,
+     "duration_seconds": 150,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  },
+  {
+   "exercise_template_id": "MOCK-WB",
+   "superset_id": null,
+   "sets": [
+    {
+     "type": "normal",
+     "weight_kg": 6,
+     "reps": 50,
+     "distance_meters": null,
+     "duration_seconds": null,
+     "custom_metric": null,
+     "rpe": null
+    }
+   ]
+  }
+ ]
+}

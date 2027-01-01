@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STATIONS } from '../src/core/rules.ts';
 import { activeS, correctSplit, elapsedS, SEGMENTS, roxzoneS } from '../src/core/segments.ts';
-import { analyse, block, describe, versusTarget } from '../src/core/netblock.ts';
+import { analyse, block, describe, missingData, versusTarget } from '../src/core/netblock.ts';
+import { OPTIONS, optionByCode } from '../src/core/stations.ts';
 import { proposeNext } from '../src/core/next.ts';
 import { session } from './helpers.ts';
 
@@ -71,9 +72,34 @@ test('incompatible sessions are refused with the right reason', () => {
   assert.equal(analyse(after, [heavier]).blocks[5]!.reason, 'load');
 });
 
-test('a level without a named machine is not comparable', () => {
-  const a = analyse(session({ id: 'd000000000', day: 2, machine: null }), [session({ id: 'e000000000', machine: null })]);
-  assert.deepEqual([a.blocks[1]!.status, a.blocks[1]!.reason], ['different_machine', 'machine_unknown']);
+test('a block without its level, load or machine is not comparable, and says what is missing', () => {
+  const at2 = (o: object, p: object = {}) => { const r = session(o); return { ...r, stations: r.stations.map((s, i) => (i === 1 ? { ...s!, ...p } : s)) }; };
+  const now = (o: object, p?: object) => analyse(at2({ id: 'd000000000', day: 2, ...o }, p), [at2({ id: 'e000000000', ...o }, p)]).blocks[1]!;
+  assert.deepEqual([now({ machine: null }).status, now({ machine: null }).reason], ['missing_data', 'machine_unknown']);
+  assert.deepEqual([now({ level: null }).status, now({ level: null }).reason], ['missing_data', 'level_unknown']);
+  assert.equal(now({}, { code: 'dsq', unit: 'reps', value: 30, level: null, machine: null }).reason, 'load_unknown');
+  // The level is known now and was not before: still not comparable, and not "a different level".
+  assert.deepEqual([analyse(after, [session({ id: 'e000000000', level: null })]).blocks[1]!.reason], ['level_unknown']);
+  // It is said from the first session, before there is anything to compare with.
+  const first = analyse(session({ machine: null }), []);
+  assert.deepEqual([first.status, first.blocks[1]!.status, first.blocks[0]!.status], ['baseline', 'missing_data', 'baseline']);
+  assert.match(proposeNext(session({ machine: null }), first).why, /machine at stations 2, 3\.$/);
+});
+
+test('every option states what it needs; only bodyweight, ergs and bikes need nothing', () => {
+  const blank = (code: string) => { const o = optionByCode(code)!; return missingData({ code, unit: o.unit, value: 1, loadKg: null, level: null, machine: null, rpe: null }); };
+  const free = OPTIONS.filter((o) => !blank(o.code).length).map((o) => o.code);
+  assert.deepEqual(free, ['ski', 'rw1', 'bkp', 'mtc', 'bsq', 'bbj', 'brp', 'row', 'sk5', 'bk5', 'sqt', 'bwl', 'brl', 'sq8']);
+  assert.deepEqual(blank('tsp'), ['level_unknown', 'machine_unknown']);
+  assert.deepEqual(blank('spu'), ['load_unknown', 'machine_unknown']);
+  assert.deepEqual(blank('bdr'), ['machine_unknown']); // a band has no measurable load, so it has to be the same band
+});
+
+test('an earlier station with missing data is unknown, not changed', () => {
+  const a = analyse(session({ id: 'after00000', day: 7, level: null }), [session({ id: 'before0000', level: null })]).blocks[3]!;
+  assert.deepEqual([a.status, a.earlierChanged, a.earlierUnknown], ['valid', false, true]);
+  const b = analyse(after, [before]).blocks[3]!;
+  assert.deepEqual([b.earlierChanged, b.earlierUnknown], [false, false]);
 });
 
 test('first session sets a baseline and proposes a repeat', () => {

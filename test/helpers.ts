@@ -5,7 +5,7 @@ import { ALL_GEAR, type Gear } from '../src/core/stations.ts';
 import { SEGMENTS, type SessionRecord } from '../src/core/segments.ts';
 import type { Mapping, Template } from '../src/core/hevy.ts';
 
-/** A complete session. Block 2 carries the reference numbers from the product brief. */
+/** A complete session, with the load, level and machine of every station known. Block 2 carries the reference numbers from the product brief. */
 export function session(o: {
   id?: string; day?: number; division?: Division; format?: Format; runMode?: RunMode; gear?: Gear[];
   block2?: [number, number, number, number]; level?: number | null; machine?: string | null;
@@ -20,7 +20,7 @@ export function session(o: {
     id: o.id ?? 'aaaaaaaaaa', division: o.division ?? 'MO', format, runMode: o.runMode ?? 'treadmill',
     startedAt: 1_798_000_000 + (o.day ?? 0) * 86_400, pausedS: 30, splits, edited: [],
     stations: plan.stations.map((s) => s.option && {
-      code: s.option.code, unit: s.option.unit, value: s.target!.value, loadKg: s.loadKg,
+      code: s.option.code, unit: s.option.unit, value: s.target!.value, loadKg: s.loadKg ?? (s.option.load === 'self' ? 45 : null),
       level: s.option.load === 'level' ? (o.level === undefined ? 8 : o.level) : null,
       machine: s.option.machine ? (o.machine === undefined ? 'GYM-A' : o.machine) : null, rpe: null,
     }),

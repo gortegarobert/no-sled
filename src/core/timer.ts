@@ -100,7 +100,10 @@ export function toSplits(log: RaceLog): { splits: (number | null)[]; pausedS: nu
   let prev = 0;
   f.bounds.forEach((b, i) => { const r = Math.round(b / 1000); splits[i] = r - prev; prev = r; });
   const paused = f.paused + (f.pausedSince === null ? 0 : f.last - f.pausedSince);
-  return { splits, pausedS: Math.round(paused / 1000), startedAt: Math.round(f.start / 1000) };
+  // Rounding pauses on their own could add a second that never happened. The total is rounded
+  // once, and the pause is what is left after the active time.
+  const pausedS = Math.round(((f.bounds.at(-1) ?? 0) + paused) / 1000) - prev;
+  return { splits, pausedS, startedAt: Math.round(f.start / 1000) };
 }
 
 export function parseLog(raw: string): RaceLog | null {

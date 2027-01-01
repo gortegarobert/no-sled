@@ -1,5 +1,5 @@
 import { OPTIONS, optionByCode, type StationOption } from '../core/stations.ts';
-import { RUN_TITLES, buildWorkout, canHold, matchOption, matchTemplate, readWorkout, verifySaved, type Mapping, type SavedWorkout, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { RUN_TITLES, buildWorkout, canHold, matchOption, matchTemplate, nativeCheck, readWorkout, verifySaved, type Mapping, type SavedWorkout, type Template, type WorkoutPayload } from '../core/hevy.ts';
 import { RPE_VALUES, checksum, cleanMachine, encodeMarker, newSessionId, validateRecord } from '../core/marker.ts';
 import { SEGMENT_COUNT, segIndex, type SessionRecord } from '../core/segments.ts';
 import { HISTORY_WEEKS, suggestLoad } from '../core/loads.ts';
@@ -227,7 +227,7 @@ async function verify(id: string) {
   try {
     const got = (await call(`/api/workouts/${id}`)) as SavedWorkout;
     const problems = verifySaved(buildWorkout(draft!.record, draft!.mapping), got);
-    note('verify', problems.length ? problems : 'identical'); note('description_length', got.description?.length ?? 0); note('marker_saved', checksum(encodeMarker(draft!.record)));
+    note('verify', problems.length ? problems : 'identical'); note('description_length', got.description?.length ?? 0); note('marker_saved', checksum(encodeMarker(draft!.record, nativeCheck(got.exercises))));
     $('verifyOut').textContent = problems.length ? `Differences: ${problems.join(', ')}` : 'Every value came back unchanged.';
     mark('s5', !problems.length, problems.length ? 'Saved, but something changed' : 'Identical after reading it back');
   } catch (e) { failed('s5', e); }
@@ -238,11 +238,11 @@ $('private').onchange = () => note('private_seen_in_hevy', $<HTMLInputElement>('
 $('recover').onclick = async () => {
   try {
     const all = await findByMarker(() => true);
-    note('recovered', all.map((x) => checksum(encodeMarker(x.record))));
+    note('recovered', all.map((x) => checksum(encodeMarker(x.record, nativeCheck(x.w.exercises)))));
     const list = el('ul', '', 'list');
     for (const x of all) { const li = el('li'); li.append(el('b', new Date(x.record.startedAt * 1000).toLocaleString('en-GB')), el('span', `${x.record.splits.filter((s) => s !== null).length} splits recovered`)); list.append(li); }
     $('recoverOut').replaceChildren(list);
-    const same = all.some((x) => checksum(encodeMarker(x.record)) === report.marker_saved);
+    const same = all.some((x) => checksum(encodeMarker(x.record, nativeCheck(x.w.exercises))) === report.marker_saved);
     mark('s6', all.length > 0 && same, all.length ? (same ? `${all.length} recovered, identical to what was saved` : `${all.length} recovered, but not the one saved here`) : 'No No Sled sessions found in the last 30 workouts');
   } catch (e) { failed('s6', e); }
 };

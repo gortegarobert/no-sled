@@ -2,7 +2,7 @@ import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat,
 import { optionByCode, type StationOption } from './stations.ts';
 import type { Plan } from './plan.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from './segments.ts';
-import { decodeMarker, encodeMarker } from './marker.ts';
+import { checksum, decodeMarker, encodeMarker } from './marker.ts';
 
 export interface Template { id: string; title: string; type: string; equipment?: string | null; isCustom?: boolean }
 export interface Mapping { run: Template | null; stations: Partial<Record<StationNo, Template | null>> }
@@ -59,15 +59,20 @@ export interface RoutinePayload {
 
 /** Hevy stores whole metres. 12.5 m is written as 12 and the exact value stays in the description. */
 const wholeMetres = (m: number) => Math.floor(m);
+/** Repetitions and seconds are integers in Hevy. They are never rounded: a decimal is a mistake. */
+const whole = (n: number | null, name: string) => {
+  if (n !== null && !Number.isInteger(n)) throw new TypeError(`${name} must be a whole number`);
+  return n;
+};
 function setFor(t: Template, p: { unit: Unit; value: number; loadKg: number | null }, seconds: number | null): HevySet {
   const weight = ['weight_reps', 'weight_duration', 'short_distance_weight', 'bodyweight_reps'].includes(t.type);
   const time = ['duration', 'weight_duration', 'distance_duration'].includes(t.type);
   return {
     type: 'normal',
     weight_kg: weight ? p.loadKg : null,
-    reps: p.unit === 'reps' ? p.value : null,
+    reps: p.unit === 'reps' ? whole(p.value, 'Repetitions') : null,
     distance_meters: p.unit === 'm' ? wholeMetres(p.value) : null,
-    duration_seconds: time ? seconds ?? (p.unit === 's' ? p.value : null) : null,
+    duration_seconds: time ? whole(seconds ?? (p.unit === 's' ? p.value : null), 'Seconds') : null,
     custom_metric: null,
   };
 }
@@ -86,7 +91,7 @@ export function performedText(p: Performed): string {
     p.rpe === null ? '' : `RPE ${p.rpe}`].filter(Boolean).join(', ');
 }
 
-export function buildDescription(r: SessionRecord, mapping: Mapping): string {
+export function buildDescription(r: SessionRecord, mapping: Mapping, native: string): string {
   const stationS = (n: number) => r.splits[SEGMENTS.find((s) => s.kind === 'station' && s.n === n)!.index] ?? null;
   const lines = [
     `No Sled · ${FORMAT_LABEL[r.format]}${isPracticeFormat(r.format) ? ' practice' : ''} simulation · ${DIVISION_LABEL[r.division]}${isPartial(r) ? ' · partial' : ''}`,
@@ -106,7 +111,7 @@ export function buildDescription(r: SessionRecord, mapping: Mapping): string {
     lines.push(`${n}. ${performedText(p)} in ${clock(s)}${notes.length ? ` (${notes.join('; ')})` : ''}`);
   }
   if (r.edited.length) lines.push('', `${r.edited.length} split${r.edited.length > 1 ? 's' : ''} corrected by hand.`);
-  return [...lines, '', encodeMarker(r)].join('\n');
+  return [...lines, '', encodeMarker(r, native)].join('\n');
 }
 
 export const workoutTitle = (r: SessionRecord) => `No Sled ${FORMAT_LABEL[r.format]} Simulation`;
@@ -132,7 +137,7 @@ export function buildWorkout(r: SessionRecord, mapping: Mapping): WorkoutPayload
   const iso = (s: number) => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
   return {
     workout: {
-      title: workoutTitle(r), description: buildDescription(r, mapping),
+      title: workoutTitle(r), description: buildDescription(r, mapping, nativeCheck(exercises)),
       start_time: iso(r.startedAt), end_time: iso(r.startedAt + elapsedS(r)), is_private: true, exercises,
     },
   };
@@ -159,49 +164,68 @@ export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Pa
 }
 
 // ---------------------------------------------------------------- reading back
+export interface SavedSet {
+  type?: string | null; distance_meters: number | null; duration_seconds: number | null; reps: number | null;
+  weight_kg: number | null; rpe?: number | null;
+}
+export interface SavedExercise { exercise_template_id: string; title?: string; sets: SavedSet[] }
 export interface SavedWorkout {
   id: string; title: string; description: string | null; start_time: string; end_time: string;
-  exercises: { exercise_template_id: string; title?: string; sets: { distance_meters: number | null; duration_seconds: number | null; reps: number | null; weight_kg: number | null; rpe?: number | null }[] }[];
+  exercises: SavedExercise[];
 }
+
+const SPORT_FIELDS = ['type', 'weight_kg', 'reps', 'distance_meters', 'duration_seconds', 'rpe'] as const;
+/** One set as text, in a fixed order. Weights to 10 g, so a harmless float does not look like an edit. */
+const setText = (s: SavedSet) => SPORT_FIELDS.map((k) => {
+  const v = k === 'type' ? s.type ?? 'normal' : s[k] ?? null;
+  return v === null ? '-' : typeof v === 'number' ? String(Math.round(v * 100) / 100) : v;
+}).join(',');
+/** Everything that describes the work: which exercises, in which order, and every set. Titles and notes are left out. */
+export const nativeText = (exercises: readonly SavedExercise[]) =>
+  exercises.map((e) => `${e.exercise_template_id}:${e.sets.map(setText).join('/')}`).join(';');
+/** Goes into the marker when saving. If it differs when reading, the workout was edited. */
+export const nativeCheck = (exercises: readonly SavedExercise[]) => checksum(nativeText(exercises));
+
 export type ReadBack =
   | { ok: true; record: SessionRecord }
-  | { ok: false; why: 'missing' | 'unsupported_version' | 'ambiguous' | 'damaged' | 'contradicted' };
+  | { ok: false; why: 'missing' | 'unsupported_version' | 'ambiguous' | 'damaged' | 'contradicted' }
+  /** An NS1 marker: readable, but nothing proves that the exercises are still the original ones. */
+  | { ok: false; why: 'unproven'; record: SessionRecord };
+
+/** An invalid date gives NaN, which is never close to anything. */
+const near = (a: string, seconds: number) => Math.abs(Date.parse(a) / 1000 - seconds) <= 1;
 
 /**
- * A marker counts only while the workout around it still agrees: same start, same length and
- * every native time matching a recorded split. If the athlete edits the workout in Hevy, the
- * native data wins and the marker is set aside.
+ * A marker counts only while the workout around it still says the same: same start, same length
+ * and exactly the same exercises and sets. If the athlete edits the work in Hevy, the native data
+ * wins and the session is left out of every comparison. A new title or a note changes nothing.
  */
 export function readWorkout(w: SavedWorkout): ReadBack {
   const m = decodeMarker(w.description);
   if (!m.ok) return m;
   const r = m.record;
-  const start = Date.parse(w.start_time) / 1000, end = Date.parse(w.end_time) / 1000;
-  if (Math.abs(start - r.startedAt) > 1 || Math.abs(end - start - elapsedS(r)) > 1) return { ok: false, why: 'contradicted' };
-  const pool = SEGMENTS.filter((s) => s.kind === 'run' || s.kind === 'station').map((s) => r.splits[s.index]);
-  for (const e of w.exercises) for (const s of e.sets) {
-    if (s.duration_seconds == null) continue;
-    const i = pool.indexOf(s.duration_seconds);
-    if (i < 0) return { ok: false, why: 'contradicted' };
-    pool.splice(i, 1);
-  }
-  return { ok: true, record: r };
+  if (!near(w.start_time, r.startedAt) || !near(w.end_time, r.startedAt + elapsedS(r))) return { ok: false, why: 'contradicted' };
+  if (m.native === null) return { ok: false, why: 'unproven', record: r };
+  return nativeCheck(w.exercises) === m.native ? { ok: true, record: r } : { ok: false, why: 'contradicted' };
 }
 
-/** Confirms that what Hevy returned is what was sent. */
+/** Confirms that what Hevy returned is what was sent. Empty means identical. */
 export function verifySaved(sent: WorkoutPayload, got: SavedWorkout): string[] {
   const problems: string[] = [];
   const a = decodeMarker(sent.workout.description), b = readWorkout(got);
   if (got.description !== sent.workout.description) problems.push('description_changed');
   if (!a.ok || !b.ok || JSON.stringify(a.record) !== JSON.stringify(b.record)) problems.push('marker_not_recovered');
+  for (const k of ['start_time', 'end_time'] as const) if (!near(got[k], Date.parse(sent.workout[k]) / 1000)) problems.push(k);
   if (got.exercises.length !== sent.workout.exercises.length) problems.push('exercise_count');
   sent.workout.exercises.forEach((e, i) => {
     const g = got.exercises[i];
     if (!g) return;
     if (g.exercise_template_id !== e.exercise_template_id) problems.push(`exercise_${i}`);
-    for (const k of ['reps', 'weight_kg', 'distance_meters', 'duration_seconds'] as const) {
-      if ((g.sets[0]?.[k] ?? null) !== (e.sets[0]![k] ?? null)) problems.push(`exercise_${i}_${k}`);
-    }
+    if (g.sets.length !== e.sets.length) problems.push(`exercise_${i}_sets`);
+    e.sets.forEach((s, j) => {
+      const was = setText(s).split(','), is = g.sets[j] && setText(g.sets[j]!).split(',');
+      if (is) SPORT_FIELDS.forEach((k, n) => { if (was[n] !== is[n]) problems.push(`exercise_${i}_${k}`); });
+    });
   });
   return problems;
 }

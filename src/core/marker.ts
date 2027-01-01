@@ -4,11 +4,13 @@ import { optionByCode } from './stations.ts';
 import { SEGMENT_COUNT, type Performed, type SessionRecord } from './segments.ts';
 
 // Compact, versioned, readable by machine. Lives in workout.description.
-// [NS1|id|division+format+run|start|paused|splits|stations|edited|checksum]
-// Full field reference: docs/MARKER.md
-export const MARKER_VERSION = 'NS1';
+// [NS2|id|division+format+run|start|paused|splits|stations|edited|native|checksum]
+// NS1 is the same without `native`. It is still read, but it cannot prove that the exercises
+// around it are the ones that were saved. Full field reference: docs/MARKER.md
+export const MARKER_VERSION = 'NS2';
 export const ID_PATTERN = /^[a-z0-9]{10}$/;
-export const MACHINE_PATTERN = /^[A-Z0-9-]{1,12}$/;
+export const MACHINE_MAX = 24;
+export const MACHINE_PATTERN = new RegExp(`^[A-Z0-9-]{1,${MACHINE_MAX}}$`);
 export const RPE_VALUES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 const RUN_CODE = { treadmill: 'T', outdoor: 'O', track: 'K' } as const;
 const UNIT_CODE: Record<Unit, string> = { m: 'd', reps: 'n', s: 't' };
@@ -29,15 +31,23 @@ const station = (p: Performed | null) =>
     ...(p.loadKg === null ? [] : ['w' + x10(p.loadKg)]), ...(p.level === null ? [] : ['l' + x10(p.level)]),
     ...(p.machine === null ? [] : ['m' + p.machine]), ...(p.rpe === null ? [] : ['r' + x10(p.rpe)])].join(',');
 
-export function encodeMarker(input: SessionRecord): string {
+/** `native` is nativeCheck() of the exercises saved in the same workout. */
+export function encodeMarker(input: SessionRecord, native: string): string {
   const r = validateRecord(input);
+  if (!NATIVE_PATTERN.test(native)) throw new TypeError('Invalid exercise check');
   const body = [MARKER_VERSION, r.id, r.division + r.format + RUN_CODE[r.runMode], b36(r.startedAt), b36(r.pausedS),
-    r.splits.map((s) => (s === null ? '-' : b36(s))).join('.'), r.stations.map(station).join(';'), r.edited.map(b36).join('.')].join('|');
+    r.splits.map((s) => (s === null ? '-' : b36(s))).join('.'), r.stations.map(station).join(';'), r.edited.map(b36).join('.'), native].join('|');
   return `[${body}|${checksum(body)}]`;
 }
 
+const NATIVE_PATTERN = /^[0-9a-z]{1,7}$/;
+/** The ids of every No Sled marker that starts in a text, even if the rest was cut or damaged. */
+export const markerIds = (text: string | null | undefined): string[] =>
+  [...(text ?? '').matchAll(/\[NS\d+\|([a-z0-9]{10})(?![a-z0-9])/g)].map((m) => m[1]!);
+
 export type MarkerResult =
-  | { ok: true; record: SessionRecord }
+  /** `native` is null in NS1 markers, which did not carry it. */
+  | { ok: true; record: SessionRecord; native: string | null }
   | { ok: false; why: 'missing' | 'unsupported_version' | 'ambiguous' | 'damaged' };
 
 const num = (s: string, max: number) => {
@@ -48,18 +58,23 @@ const num = (s: string, max: number) => {
 };
 
 export function decodeMarker(text: string | null | undefined): MarkerResult {
-  const found = (text ?? '').match(/\[NS\d+\|[^\]\n]*\]/g) ?? [];
-  if (!found.length) return { ok: false, why: /\[NS\d/.test(text ?? '') ? 'damaged' : 'missing' };
-  if (found.length > 1) return { ok: false, why: 'ambiguous' };
-  const inner = found[0]!.slice(1, -1);
-  if (!inner.startsWith(`${MARKER_VERSION}|`)) return { ok: false, why: 'unsupported_version' };
+  // Count the openings, not the complete markers: a cut second one is just as ambiguous.
+  const openings = (text ?? '').match(/\[NS\d/g)?.length ?? 0;
+  if (!openings) return { ok: false, why: 'missing' };
+  if (openings > 1) return { ok: false, why: 'ambiguous' };
+  const found = (text ?? '').match(/\[NS\d+\|[^\]\n]*\]/);
+  if (!found) return { ok: false, why: 'damaged' };
+  const inner = found[0].slice(1, -1);
+  const version = inner.slice(0, inner.indexOf('|'));
+  if (version !== 'NS1' && version !== MARKER_VERSION) return { ok: false, why: 'unsupported_version' };
   try {
     const cut = inner.lastIndexOf('|');
     const body = inner.slice(0, cut);
     if (checksum(body) !== inner.slice(cut + 1)) throw new Error('checksum');
     const f = body.split('|');
-    if (f.length !== 8) throw new Error('fields');
-    const [, id, head, start, paused, splits, stations, edited] = f as [string, string, string, string, string, string, string, string];
+    if (f.length !== (version === 'NS1' ? 8 : 9)) throw new Error('fields');
+    const [, id, head, start, paused, splits, stations, edited, native] = f as [string, string, string, string, string, string, string, string, string?];
+    if (version !== 'NS1' && !NATIVE_PATTERN.test(native ?? '')) throw new Error('native');
     const runMode = RUN_MODES.find((m) => RUN_CODE[m] === head[3]);
     const record = {
       id, division: head.slice(0, 2), format: head[2], runMode, startedAt: num(start, 1e11), pausedS: num(paused, 86400),
@@ -74,7 +89,7 @@ export function decodeMarker(text: string | null | undefined): MarkerResult {
         return { code, unit, value: d10(work!.slice(1)), loadKg: d10(get('w')), level: d10(get('l')), machine: get('m'), rpe: d10(get('r')) };
       }),
     };
-    return { ok: true, record: validateRecord(record) };
+    return { ok: true, record: validateRecord(record), native: native ?? null };
   } catch { return { ok: false, why: 'damaged' }; }
 }
 
@@ -87,6 +102,8 @@ export function validateRecord(x: unknown): SessionRecord {
     return extra ? fail(`${name}.${extra}`) : (v as Record<string, unknown>);
   };
   const int = (v: unknown, lo: number, hi: number, name: string) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? (v as number) : fail(name));
+  // Hevy stores repetitions and seconds as integers. Only metres can have decimals, and only here.
+  const work = (v: unknown, unit: Unit, name: string) => (unit === 'm' ? tenth(v, 0.1, 5000, name) : int(v, 1, 5000, name));
   const tenth = (v: unknown, lo: number, hi: number, name: string) =>
     typeof v === 'number' && v >= lo && v <= hi && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? v : fail(name);
 
@@ -109,7 +126,7 @@ export function validateRecord(x: unknown): SessionRecord {
     // A machine level is never a weight.
     if (p.loadKg !== null && (o.load === 'level' || o.load === 'none')) fail(`station ${i + 1} load`);
     return {
-      code: o.code, unit: o.unit, value: tenth(p.value, 0.1, 5000, `station ${i + 1} work`),
+      code: o.code, unit: o.unit, value: work(p.value, o.unit, `station ${i + 1} work`),
       loadKg: p.loadKg === null ? null : tenth(p.loadKg, 0.5, 500, `station ${i + 1} load`),
       level: p.level === null ? null : tenth(p.level, 0, 100, `station ${i + 1} level`),
       machine: p.machine as string | null, rpe: p.rpe as number | null,
@@ -126,4 +143,14 @@ export function newSessionId(): string {
   while (id.length < 10) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 252 && id.length < 10) id += (b % 36).toString(36);
   return id;
 }
-export const cleanMachine = (s: string) => s.toUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 12) || null;
+/**
+ * Capitals, digits and hyphens. Accents are dropped and punctuation becomes a hyphen. A name that
+ * cannot be written that way in full is refused, never cut: two machines must not end up the same.
+ */
+export function cleanMachine(s: string): string | null {
+  const plain = s.normalize('NFD').replace(/\p{M}+/gu, '').toUpperCase();
+  if (/(?![A-Z0-9])[\p{L}\p{N}]/u.test(plain)) throw new TypeError('Machine name: use letters from A to Z and digits.');
+  const name = plain.replace(/[^A-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (name.length > MACHINE_MAX) throw new TypeError(`Machine name: ${MACHINE_MAX} characters at most.`);
+  return name || null;
+}

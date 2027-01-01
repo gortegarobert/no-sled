@@ -11,6 +11,7 @@ These are product decisions, not sports science.
 - **Half and Quarter** are practice formats. Work scales to 50% and 25%. Weight does not.
 - **Substitutes** have their own targets, marked `independent`, unless the implement and unit match the race. They are editable starting points.
 - **Treadmill sled mode** replaces the push only. Its level is stored as a level, never as a weight.
+- **Alternatives** are offered only when they make the whole plan ready. Less volume or more time does not fix a station that has no option.
 - **No safe option** is a valid answer. With no equipment at all, the pull and the carry stay open.
 - **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. It never changes the athlete's goal.
 - **Double tap:** two taps within 0.8 s count as one.
@@ -20,7 +21,7 @@ These are product decisions, not sports science.
 
 Run, Roxzone In, station, Roxzone Out, repeated, ending at station 8. 31 segments.
 
-The clock stores timestamps only and recomputes everything from them. Cumulative times are rounded to whole seconds, so splits always add up to the total.
+The clock stores timestamps only and recomputes everything from them. Cumulative times are rounded to whole seconds, so splits always add up to the total. The pause is what is left between the rounded total and the rounded active time. It is never rounded on its own, because that could add a second.
 
 ## Net block
 
@@ -28,7 +29,21 @@ Stations 1 to 7: Roxzone In + station + Roxzone Out + next run. Station 8: Roxzo
 
 Delta is current minus previous. Negative is faster.
 
-Two blocks are comparable only with the same division, format, run surface, exercise, work, load, level and machine. A level without a named machine is not comparable. If an earlier station changed, the result says so.
+Two blocks are comparable only with the same division, format, run surface, exercise, work, load, level and machine, and only when what makes the work hard is known. Two blanks are not two equal values.
+
+| The exercise depends on | It needs |
+| --- | --- |
+| A resistance level | Level and machine |
+| A weight | Weight |
+| A leg press, a cable stack, a sled on a floor | Weight, and a name for the machine or floor |
+| A band | A name for the band. Its tension cannot be measured |
+| Bodyweight, SkiErg, RowErg, air bike | Nothing else |
+
+A session without that data is saved as usual. Its block is marked `missing_data` from the first day, says what is missing, and stays out of medians, advice and totals.
+
+If an earlier station changed, the result says so. If neither session did that station, nothing changed. If its data is missing, the result says that it is unknown.
+
+Each session counts once, by its id. The median needs three different ones. Workouts edited in Hevy are not history (see MARKER.md).
 
 The biggest loss names the component that added the most seconds. That is arithmetic, not a cause.
 

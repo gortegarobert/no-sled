@@ -60,6 +60,22 @@ function planStation(station: StationNo, division: Division, format: Format, gea
   };
 }
 
+/** Everything that stops a plan from being ready, for one format and one amount of time. */
+function assess(input: PlanInput, stations: readonly PlannedStation[], gear: ReadonlySet<Gear>, pace: number) {
+  const estimateS = sumEstimate(stations, input.format, pace), availableS = input.minutes * 60;
+  const conflicts: Conflict[] = [];
+  for (const s of stations) {
+    if (!s.option) conflicts.push({ kind: 'no_option', station: s.station, message: `No safe option for station ${s.station} with this gear. Add equipment or leave it out and record a partial session.` });
+  }
+  if (input.runMode === 'treadmill' && !gear.has('treadmill') && !gear.has('sledTreadmill')) {
+    conflicts.push({ kind: 'run_mode', message: 'Treadmill runs need a treadmill. Choose outdoor or track.' });
+  }
+  if (estimateS > availableS) {
+    conflicts.push({ kind: 'time', estimateS, availableS, message: `${FORMAT_LABEL[input.format]} needs about ${Math.ceil(estimateS / 60)} min. You have ${input.minutes}.` });
+  }
+  return { estimateS, availableS, conflicts };
+}
+
 const sumEstimate = (stations: readonly PlannedStation[], format: Format, pace: number) =>
   Math.round(8 * FRACTION[format] * pace) + stations.reduce((a, s) => a + s.estimateS, 0) + TRANSITIONS * TRANSITION_ESTIMATE_S;
 
@@ -74,24 +90,19 @@ export function buildPlan(input: PlanInput, swaps: Partial<Record<StationNo, str
   }
   const make = (format: Format) => STATIONS.map((n) => planStation(n, input.division, format, gear, swaps[n]));
   const stations = make(input.format);
-  const estimateS = sumEstimate(stations, input.format, pace);
-  const availableS = input.minutes * 60;
-  const conflicts: Conflict[] = [];
+  const { estimateS, availableS, conflicts } = assess(input, stations, gear, pace);
 
-  for (const s of stations) {
-    if (!s.option) conflicts.push({ kind: 'no_option', station: s.station, message: `No safe option for station ${s.station} with this gear. Add equipment or leave it out and record a partial session.` });
-  }
-  if (input.runMode === 'treadmill' && !gear.has('treadmill') && !gear.has('sledTreadmill')) {
-    conflicts.push({ kind: 'run_mode', message: 'Treadmill runs need a treadmill. Choose outdoor or track.' });
-  }
+  // Shorter formats first, then more time. Offered only if nothing else stops them: with a station
+  // that has no option, no change of format or time makes the session ready.
   const alternatives: Alternative[] = [];
   if (estimateS > availableS) {
-    conflicts.push({ kind: 'time', estimateS, availableS, message: `${FORMAT_LABEL[input.format]} needs about ${Math.ceil(estimateS / 60)} min. You have ${input.minutes}.` });
-    for (const f of FORMATS) {
-      if (FRACTION[f] < FRACTION[input.format] && sumEstimate(make(f), f, pace) <= availableS) alternatives.push({ kind: 'format', format: f });
-    }
-    const longer = MINUTES.find((m) => m * 60 >= estimateS);
-    if (longer) alternatives.push({ kind: 'minutes', minutes: longer });
+    const ready = (change: Partial<PlanInput>) => {
+      const other = { ...input, ...change };
+      return assess(other, make(other.format), gear, pace).conflicts.length === 0;
+    };
+    for (const format of FORMATS) if (FRACTION[format] < FRACTION[input.format] && ready({ format })) alternatives.push({ kind: 'format', format });
+    const minutes = MINUTES.find((m) => m > input.minutes && ready({ minutes: m }));
+    if (minutes) alternatives.push({ kind: 'minutes', minutes });
   }
   return {
     input, runM: runDistanceM(input.format), stations, availableS, estimateS,

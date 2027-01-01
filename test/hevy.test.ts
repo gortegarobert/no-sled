@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildPlan } from '../src/core/plan.ts';
-import { ALL_GEAR, optionByCode } from '../src/core/stations.ts';
+import { FORMATS } from '../src/core/rules.ts';
+import { ALL_GEAR, AUX_GEAR, optionByCode, type Gear } from '../src/core/stations.ts';
 import { RPE_VALUES } from '../src/core/marker.ts';
 import { buildRoutine, buildWorkout, matchOption, matchTemplate, readWorkout, verifySaved, type SavedWorkout, type WorkoutPayload } from '../src/core/hevy.ts';
 import { DEFINITE_REFUSALS, reduceSave, type SaveState } from '../src/core/save.ts';
@@ -72,13 +74,35 @@ test('save, forget, read back: same results and same comparison', () => {
   assert.deepEqual(analyse(rb.record, [ra.record]), analyse(b, [a]));
 });
 
-test('a workout edited in Hevy overrules its marker', () => {
+test('a workout edited in Hevy overrules its marker; a new title does not', () => {
   const p = buildWorkout(session(), MAPPING);
   const edit = (f: (w: SavedWorkout) => void) => { const w = stored(p); f(w); const r = readWorkout(w); return r.ok ? 'ok' : r.why; };
   assert.equal(edit((w) => { w.exercises[0]!.sets[0]!.duration_seconds = 999; }), 'contradicted');
   assert.equal(edit((w) => { w.end_time = '2030-01-01T00:00:00Z'; }), 'contradicted');
   assert.equal(edit((w) => { w.description = 'gone'; }), 'missing');
-  assert.equal(edit((w) => { w.title = 'Renamed'; w.exercises.pop(); }), 'ok');
+  assert.equal(edit((w) => { w.exercises.pop(); }), 'contradicted');
+  assert.equal(edit((w) => { w.exercises[3]!.sets[0]!.type = 'warmup'; }), 'contradicted');
+  assert.equal(edit((w) => { w.title = 'Renamed'; w.exercises[0]!.title = 'Carrera'; }), 'ok');
+  assert.equal(edit((w) => { w.description = `Felt great\n${w.description}`; }), 'ok');
+  // Hevy may leave out the type of a normal set, or return a weight with float noise.
+  assert.equal(edit((w) => { for (const e of w.exercises) for (const s of e.sets) { delete s.type; if (s.weight_kg) s.weight_kg += 1e-9; } }), 'ok');
+});
+
+test('an NS1 workout can be read but not used: nothing proves that its exercises are the original ones', () => {
+  const old = JSON.parse(readFileSync('test/ns1-workout.json', 'utf8')) as SavedWorkout;
+  const r = readWorkout(old);
+  assert.ok(!r.ok && r.why === 'unproven');
+  assert.equal(r.record.splits.length, 31);
+  const moved = readWorkout({ ...old, start_time: '2026-01-01T00:00:00Z' });
+  assert.equal(moved.ok ? 'ok' : moved.why, 'contradicted');
+});
+
+test('verification names the field that changed', () => {
+  const p = buildWorkout(session(), MAPPING);
+  const problems = (f: (w: SavedWorkout) => void) => { const w = stored(p); f(w); return verifySaved(p, w).filter((x) => x !== 'marker_not_recovered'); };
+  assert.deepEqual(problems((w) => { w.exercises[1]!.sets[0]!.rpe = 7; }), ['exercise_1_rpe']);
+  assert.deepEqual(problems((w) => { w.exercises[1]!.sets.push({ ...w.exercises[1]!.sets[0]! }); }), ['exercise_1_sets']);
+  assert.deepEqual(problems((w) => { w.end_time = 'x'; }), ['end_time']);
 });
 
 test('verification lists every difference', () => {
@@ -100,6 +124,23 @@ test('routine payload: planned targets, no results, no machine weight', () => {
   assert.equal(p.exercises[5]!.sets[0]!.weight_kg, 45);
   for (const e of p.exercises) assert.ok(!('rpe' in e.sets[0]!), 'rpe is not part of the routine schema');
   assert.match(p.notes, /own target, not a conversion/);
+});
+
+test('no routine or workout carries a decimal where Hevy expects an integer', () => {
+  for (const format of FORMATS) for (const gear of [[], [...AUX_GEAR], [...ALL_GEAR]] as Gear[][]) {
+    const plan = buildPlan({ division: 'MO', format, minutes: 90, gear, runMode: 'outdoor' });
+    for (const code of [undefined, 'dsq', 'lpr'] as const) {
+      if (code && !gear.includes(code === 'dsq' ? 'dumbbells' : 'legPress')) continue;
+      const p = code ? buildPlan(plan.input, { 2: code }) : plan;
+      const mapping = { run: MAPPING.run, stations: Object.fromEntries(p.stations.map((s) => [s.station, s.target && { id: 'X', title: 'X', type: { m: 'distance_duration', reps: 'weight_reps', s: 'duration' }[s.target.unit] }])) };
+      for (const e of buildRoutine(p, mapping, 'k3f9aaaaaa').routine.exercises) for (const s of e.sets) {
+        for (const k of ['reps', 'distance_meters', 'duration_seconds'] as const) assert.ok(s[k] === null || Number.isInteger(s[k]), `${format} ${k}`);
+      }
+    }
+  }
+  const half = buildPlan({ division: 'MO', format: 'H', minutes: 90, gear: [...AUX_GEAR], runMode: 'outdoor' }, { 2: 'dsq' });
+  half.stations[1]!.target!.value = 12.5;
+  assert.throws(() => buildRoutine(half, { run: null, stations: { 2: { id: 'X', title: 'X', type: 'weight_reps' } } }, 'k3f9aaaaaa'), /whole number/);
 });
 
 test('save safety: one request at a time and no silent retry', () => {
