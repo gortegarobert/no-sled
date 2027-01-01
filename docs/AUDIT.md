@@ -1,0 +1,42 @@
+# Source audit
+
+Read on 1 January 2027. The developer portal is rendered by JavaScript, so it was read in a real browser.
+
+## Confirmed
+
+| Topic | Finding | Source |
+| --- | --- | --- |
+| Deadline | 16 January 2027, 23:59 PST (17 January, 08:59 in Spain). Winners on 20 January | labs/rules |
+| Entry | Live link or install, repository, three screenshots, test instructions. One main category per project | labs, developers/labs |
+| Judges | They connect their own accounts | labs/rules |
+| Accounts | 10 connected accounts before review. One app per developer account | labs/rules, developers |
+| Sign-in | `hevy.com/oauth/authorize` with `client_id`, `redirect_uri`, `state`. Scopes are fixed in the app settings, not in the URL | authentication |
+| Token | `POST hevy.com/api/token`. Valid 3,600 s. The code works once, for 10 minutes | authentication |
+| Identity | The token response includes `user_id` and `username` whatever the scopes, so `read-profile` is not needed | authentication |
+| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. With `read-exercise`, these three are the minimum | authentication |
+| Page size | Workouts and routines 10, exercise templates 100 | docs |
+| Limits | 1,000 requests per 5 min per IP, 1,000 workouts per 24 h and 40 routines per 5 min per account. 429 has no body and no `Retry-After` | rate-limits |
+| Number types | `reps`, `distance_meters` and `duration_seconds` are integers. `weight_kg` is a number | docs |
+| RPE | Only 6, 7, 7.5, 8, 8.5, 9, 9.5, 10. 6.5 is not accepted | docs |
+| Privacy | `is_private` defaults to **false** | docs |
+| Notes | Exercise `notes` is deprecated in favour of `pinned_notes`. We use neither | docs |
+| Routines | Free accounts: 4, not counting routines inside programs. Error `routine-limit-exceeded`, 403 | docs |
+| Race standards | Season 26/27 Singles, sections 4.1 and 8 | HYROX rulebook PDF |
+| Branding | The Hevy name may describe compatibility. No Hevy logo, no suggestion of endorsement | terms, 11 |
+| AI | Only in an approved feature. Name the provider and retention. No reuse by the provider | terms, 5 and 6 |
+| Cross-user data | Combining users' data is forbidden, even anonymised | terms, 6(d) |
+| Hosting | Workers Free: 100,000 requests a day, 10 ms CPU and 50 outgoing requests per call | Cloudflare limits |
+
+## Contradictions and gaps
+
+1. **Hevy Pro.** Terms, clause 4, say Pro is required to create an integration. The Labs rules say it is not required during the competition. Only creating the app will settle it.
+2. **Created workout.** The reference shows an array in the response for workouts and an object for routines. The client accepts both.
+3. **No idempotency key.** Exactly-once saving cannot be promised.
+4. **Privacy cannot be read back.** `is_private` is not in the workout response, so a person has to check it in Hevy.
+5. **Description length.** No limit is documented. A full session uses about 1,000 characters.
+6. **Error body.** Only 400 and the routine 403 are documented for writes. 401, 429 and 5xx handling follows HTTP convention.
+7. **Order of `GET /v1/workouts`.** Not documented. Recovery reads the first three pages.
+8. **Exercise names.** The catalogue is only visible after connecting. Titles in `stations.ts` are search hints and may not exist.
+9. **Shared IP.** Hevy counts requests per IP. Workers may share outgoing addresses with other customers, so a 429 that is not ours is possible.
+10. **Freeing a slot.** It is not stated whether a disconnected account still counts towards the 10.
+11. **Roxzone.** The Singles rulebook does not define how to time it. Our convention is our own and is labelled that way.

@@ -1,0 +1,48 @@
+# No Sled
+
+Train all eight stations with the gear you have. See what each station costs your next run.
+
+No Sled is an independent companion for [Hevy](https://www.hevyapp.com/). It builds a hybrid race simulation from the equipment in your gym, saves the finished session to your Hevy account, and compares whole blocks: station, transitions and the run that follows.
+
+**Status:** development. The engine and the Hevy integration are written and tested against a simulated Hevy. They have not yet been run against a real account. See [STATUS.md](STATUS.md).
+
+## How it is built
+
+| Part | Where |
+| --- | --- |
+| Rules, stations, planner, race clock, net blocks, marker | `src/core` (pure TypeScript, no network) |
+| Sign-in, encrypted session, Hevy requests | `src/worker` (Cloudflare Worker) |
+| Connection check and privacy page | `src/web` |
+
+There is no database. Training data stays in Hevy. No runtime dependencies.
+
+## Run it locally
+
+Requires Node 22.
+
+```sh
+npm install
+npm run typecheck
+npm test
+npm run test:browser   # Chrome, against a simulated Hevy. Set CHROME to its path if needed
+npm run dev:mock       # http://localhost:8787, simulated Hevy. Sign-in is only simulated in test:browser
+```
+
+## Deploy
+
+1. Create an OAuth app in the [Hevy developer portal](https://developers.hevy.com/apps) with the scopes `modify-workout`, `modify-routine` and `read-exercise`.
+2. Set its redirect URI to `https://YOUR-HOST/oauth/callback`.
+3. Add three secrets to the Worker: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` and `SESSION_KEY` (any random text of 32 characters or more).
+4. Put a contact address in `site.json`. The privacy page shows it.
+5. Run `npm run deploy`, or connect the repository to Cloudflare Workers Builds.
+
+Then open `/check` and follow the six steps.
+
+## Documents
+
+- [docs/AUDIT.md](docs/AUDIT.md): what the official sources say, and what they leave open
+- [docs/ENGINE.md](docs/ENGINE.md): sport rules and design choices
+- [docs/MARKER.md](docs/MARKER.md): how a session is stored in a workout description
+- [docs/SECURITY.md](docs/SECURITY.md): sign-in, cookies, writes
+
+Not affiliated with, endorsed by or sponsored by Hevy or HYROX.
