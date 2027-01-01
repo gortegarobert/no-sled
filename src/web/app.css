@@ -55,7 +55,7 @@ a{color:var(--bone);text-decoration-thickness:2px;text-underline-offset:4px}
 .foot{border-top:1px solid var(--line);padding-block:var(--s3) var(--s6);font-size:15px;color:var(--dim)}
 .foot nav{display:flex;gap:var(--s5);margin-bottom:var(--s2)}
 .bib{background:var(--bone);color:var(--box);margin:0 calc(-1*var(--s4)) var(--s4);padding:var(--s4)}
-.bib h1{font-size:clamp(68px,24vw,124px);line-height:.8;letter-spacing:-.02em;margin:var(--s2) 0 var(--s3)}
+.bib h1{font-size:clamp(68px,23vw,124px);line-height:.8;letter-spacing:-.02em;margin:var(--s2) 0 var(--s3)}
 .bib p{font-weight:600;margin:0}
 .tagline{font-size:28px;font-weight:600;line-height:1.15;margin-bottom:var(--s3)}
 

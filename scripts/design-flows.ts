@@ -61,7 +61,12 @@ const filled = (p: Page) => p.locator('.steps button:visible,.steps .button:visi
 
 export const DESIGN: Flow[] = [
   { name: 'design: contrast, targets, edges and text that fits, on every page', async run(w) {
-    for (const path of PAGES) { await w.page.goto(w.site.url + path); await clean(w.page, path); }
+    for (const path of PAGES) {
+      await w.page.goto(w.site.url + path); await clean(w.page, path);
+      // A device with none of the condensed faces. Arial is on Windows, and Linux has one of the same widths.
+      await w.page.evaluate(() => document.documentElement.style.setProperty('--display', 'Arial'));
+      await clean(w.page, `${path} without the condensed faces`);
+    }
     await w.page.goto(`${w.site.url}/check`);
     await connect(w); await catalogue(w.page); await history(w.page); await w.page.click('#matches summary'); await fill(w.page); await preview(w.page);
     await clean(w.page, 'with a preview open');

@@ -48,7 +48,7 @@ System fonts only. The pages allow nothing from outside and there is no font fil
 
 | Use | Size | Face |
 | --- | --- | --- |
-| Bib | 24% of the width | Display 700 |
+| Bib | 23% of the width | Display 700 |
 | Net result | 64 px | Text 700 |
 | Race clock | 32% of the width | Text 700 |
 | Page title | 44 px | Display 700 |

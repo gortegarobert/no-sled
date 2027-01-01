@@ -150,6 +150,8 @@ export const REAUDIT2: Flow[] = [
   // Found while the design was made, not in the re-audit: the same mistake in step 4.
   { name: 'S4 after a good save and one without an answer, step 4 and the report speak only of the second', async run(w) {
     await ready(w); await w.page.click('#save'); await until(w.page, 's5', /Identical/);
+    // Another workout, from another moment.
+    await w.page.fill('#when', new Date(Date.now() - 26 * 3_600_000).toISOString().slice(0, 16));
     await fill(w.page, '84'); await confirm(w.page); w.site.mock.fault = 'drop_after';
     await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
     for (const when of ['before the reload', 'after the reload', 'after disconnecting and connecting again']) {

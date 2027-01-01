@@ -95,6 +95,9 @@ const MUTANTS: Mutant[] = [
   { id: 'M5', what: 'a workout read back late speaks for the next save', file: 'src/web/check.ts', from: 'if (!isCurrent(op)) return;\n    const problems', to: 'const problems', flows: 'M5 a workout read back late', dies: 'M5 a workout read back late' },
   { id: 'M5', what: 'a check goes on after Stop checking', file: 'src/web/check.ts', from: "if (!isCurrent(op)) return;\n      if (r.why", to: 'if (r.why', flows: 'M5 a check that ends after', dies: 'M5 a check that ends after' },
   { id: 'M5', what: 'step 6 stays on screen after a save in another tab', file: 'src/web/check.ts', from: 'for (const id of LATER) if (before.report[id] !== kept.report[id]) paintFrom(id);', to: '', flows: 'M5 a save made in another tab', dies: 'M5 a save made in another tab' },
+  { id: 'S4', what: 'a new save keeps the result of the one before', file: 'src/web/check.ts', from: 'report: withoutResult(withoutStep6(notSeenYet(k))), op: {', to: 'report: withoutStep6(notSeenYet(k)), op: {', flows: 'S4 after', dies: 'S4 after a good save' },
+  { id: 'S4', what: 'while a save waits, what is stored about another one is told', file: 'src/web/check.ts', from: "unresolved(k) ? { ...withoutResult(k.report)", to: "Boolean(0) ? { ...withoutResult(k.report)", flows: 'S4 ', dies: 'S4 ' },
+  { id: 'S4', what: 'step 4 is painted with what is stored, not with the save that waits', file: 'src/web/check.ts', from: "if (id === 's4' && unresolved(kept)) return paint(id, null, waiting(kept));", to: '', flows: 'S4 after', dies: 'S4 after a good save' },
 ];
 
 const root = resolve('.'), browser = process.argv.includes('--browser');
@@ -131,7 +134,7 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,privacy has,step 6') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,step 6') : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');

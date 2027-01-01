@@ -65,10 +65,15 @@ function update(change: (k: Kept) => Partial<Kept>) {
 
 // ------------------------------------------------------------------ report
 function note(k: string, v: unknown) { update((x) => ({ report: { ...x.report, [k]: v } })); drawReport(); }
+/** What steps 4 and 5 found out is about one save. It ends with the next one. */
+const withoutResult = (report: Kept['report']) => { const { s4: _, s5: __, verify: ___, description_length: ____, marker_saved: _____, save_error: ______, ...rest } = report; return rest; };
+/** What can be said now. While a save has no answer, what is stored about an earlier one is not about it. */
+const said = (k: Kept): Kept['report'] => unresolved(k) ? { ...withoutResult(k.report), ...(k.report.save_error ? { save_error: k.report.save_error } : {}), s4: `PENDING ${waiting(k)}` } : k.report;
+const waiting = (k: Kept) => k.op?.state.s === 'pending' && k.op.state.checked ? 'Not in Hevy' : 'Pending verification';
 function drawReport() {
   // The tick shows what the report says, so it cannot outlive the save that it was about.
   field('private').checked = String(kept.report.private_seen_in_hevy ?? '').startsWith('yes');
-  $('report').textContent = ['Roxcost connection check', ...Object.entries(kept.report).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n');
+  $('report').textContent = ['Roxcost connection check', ...Object.entries(said(kept)).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)].join('\n');
 }
 function paint(step: Step, ok: boolean | null, text: string) {
   const s = $(step);
@@ -83,7 +88,8 @@ const failed = (step: Step, e: unknown) => e instanceof Left ? undefined : mark(
 const LATER = ['s2', 's3', 's4', 's5', 's6'] as const;
 /** A step as the report of this account has it, so that both say the same. */
 function paintFrom(id: Step) {
-  const m = /^(PASS|FAIL) ?(.*)$/.exec(String(kept.report[id] ?? ''));
+  if (id === 's4' && unresolved(kept)) return paint(id, null, waiting(kept));
+  const m = /^(PASS|FAIL) ?(.*)$/.exec(String(said(kept)[id] ?? ''));
   paint(id, m ? m[1] === 'PASS' : null, m ? m[2] || (m[1] === 'PASS' ? 'Passed before you disconnected' : 'Did not pass before you disconnected') : '');
 }
 /** Clears the page and shows what this browser keeps for one account, or nothing. */
@@ -175,9 +181,9 @@ addEventListener('storage', (e) => {
   // Disconnected in another tab: this one must not go on showing the data.
   if (other.left !== kept.left || e.newValue === null) { show(null); void connect(); return; }
   const before = kept;
-  kept = other; drawReport(); drawSave();
+  kept = other; drawSave();
   // What another tab did to a step is shown here too, and its result does not stay under the next save.
-  for (const id of LATER) if (before.report[id] !== kept.report[id]) paintFrom(id);
+  for (const id of LATER) if (said(before)[id] !== said(kept)[id]) paintFrom(id);
   if (before.report.s6 && !kept.report.s6) $('recoverOut').replaceChildren();
 });
 
@@ -348,9 +354,9 @@ $('save').onclick = () => alone(async () => {
   if (unresolved(kept)) { drawSave(); return paint('s4', null, 'Another save is waiting to be verified. Check that one first.'); }
   $<HTMLButtonElement>('save').disabled = true; $('preview').hidden = true; answer = null;
   // From here on, whatever is still being recovered or compared is about an earlier save.
-  recovery++; paint('s6', null, ''); $('recoverOut').replaceChildren();
-  update((k) => ({ report: withoutStep6(notSeenYet(k)), op: { state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: p.record.id, at: Date.now() }), record: p.record, mapping: p.mapping } }));
-  drawReport(); drawSave();
+  recovery++; paint('s5', null, ''); $('verifyOut').replaceChildren(); paint('s6', null, ''); $('recoverOut').replaceChildren();
+  update((k) => ({ report: withoutResult(withoutStep6(notSeenYet(k))), op: { state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: p.record.id, at: Date.now() }), record: p.record, mapping: p.mapping } }));
+  drawSave();
   await send();
 });
 const markOf = (record: SessionRecord, exercises: readonly SavedExercise[]) => checksum(encodeMarker(record, nativeCheck(exercises)));
@@ -364,6 +370,8 @@ async function settled(hevyId: string, at: number) {
 }
 
 function drawSave() {
+  // The report says whether a save is waiting, so both are always drawn together.
+  drawReport();
   const box = $('saveOut'); box.replaceChildren();
   const s = kept.op?.state;
   if (!s) return;
