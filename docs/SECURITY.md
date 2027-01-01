@@ -35,8 +35,8 @@ Hevy documents no idempotency key, so a request that gets no answer may or may n
 
 `POST /api/workouts/check` and `/api/routines/check` read the whole list, ten pages per request, and never write in Hevy.
 
-- **Found:** the id is in the description, even in a cut marker, or the start and every set are the same. For a routine, only the whole id in the title, with or without other codes around it. Inside a longer code it does not count.
-- **Possible:** for a workout, the same start, or a No Sled title or the same work within a day and without a marker. For a routine created since the save, a No Sled title, any shared exercise or no exercises at all. For a routine of any date, the beginning of the id, as in a cut title, or the id inside something longer. Nothing can be sent. The athlete can say "It is this one". If there are several, the one with the closest code is offered.
+- **Found:** the id is in the description, even in a cut marker. Without the id, the start and every set have to be the same, and also every time in the marker of the other id, or the length if there is no marker. For a routine, only the whole id in the title, with or without other codes around it. Inside a longer code it does not count.
+- **Possible:** for a workout, the same start without a whole marker of another session, or a No Sled title or the same work within a day and without a marker. For a routine created since the save, a No Sled title, any shared exercise or no exercises at all. For a routine of any date, the beginning of the id, as in a cut title, or the id inside something longer. Nothing can be sent. The athlete can say "It is this one". If there are several, the one with the closest code is offered.
 - **Something else:** only if what could be read says so: the marker of another session, a routine that was there before the save, a No Sled title with another whole id, or another title with other exercises. A short code, such as `#1` or `#2027`, says nothing: the athlete may have typed it.
 - **Cannot be told:** a row without the title, the date or the exercises that would tell it apart. It proves nothing, so the check stays pending as unreadable, and the next one starts again. A possible match that comes without its title or date cannot be accepted either.
 - **Not found:** only if the search was complete, every item was something else, and it began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
@@ -52,6 +52,8 @@ A search is complete only if all of this is true:
 If the count and the list do not agree in a real account, no search will ever be complete and a lost save will stay pending. That never allows a copy. Step 6 of `/check` compares the two and reports it, without changing the result of the step.
 
 A search that was left half done by another version of this code starts again, because its pages were judged with other rules.
+
+Two blocks can have the same start, exercises, distance, weight and effort, and differ only in times that Hevy has no field for, such as the push. Each one is recognised by its own code. If the first one lost its marker, and both last the same to the second, the second one is still taken for it. That never makes a copy, but the second one would be missing.
 
 What is left. The athlete confirms every retry, and in these cases a copy is still possible:
 

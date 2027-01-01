@@ -215,6 +215,14 @@ export const REAUDIT2: Flow[] = [
     await answer.release();
     assert.match(await text(w.page, 's4'), /Not verified/); assert.equal(await button(w.page, 'Check in Hevy').count(), 0);
   } },
+  { name: 'same start: a second block with other times and no answer is not taken for the first', async run(w) {
+    await ready(w, '78'); const when = await w.page.inputValue('#when');
+    await w.page.click('#save'); await until(w.page, 's5', /Identical/);
+    await fill(w.page, '86'); await w.page.fill('#when', when); await confirm(w.page);
+    w.site.mock.fault = 'drop_before'; await w.page.click('#save'); await until(w.page, 's4', /Pending/); w.site.mock.fault = null;
+    w.site.skip(3 * 60_000); await button(w.page, 'Check in Hevy').click(); await until(w.page, 's4', /Not in Hevy/);
+    await button(w.page, 'Save again').click(); await until(w.page, 's5', /Identical/); assert.equal(ours(w), 2);
+  } },
   { name: 'M5 guard: a count that differs is reported, and the recovery still passes', async run(w) {
     await saved(w); await disconnect(w.page); await connect(w);
     w.site.mock.read = (c) => (c.path === '/v1/workouts/count' ? { workout_count: 5 } : undefined);
