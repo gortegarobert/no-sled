@@ -13,7 +13,12 @@ export interface Env {
   SESSION_KEY: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
-export interface Deps { fetch: Fetch; now: () => number }
+export interface Deps {
+  fetch: Fetch;
+  now: () => number;
+  /** Local simulation only. The deployed Worker never sets it, so sign-in always goes to Hevy. */
+  authorizeUrl?: string;
+}
 
 const SESSION = '__Host-ns_session', STATE = '__Host-ns_state';
 const STATE_TTL_S = 600, MAX_BODY = 32_768, MAX_COOKIE = 3_900;
@@ -95,7 +100,7 @@ export function createApp(deps: Deps) {
     const state = randomToken();
     const to = RETURN_TO.find((p) => p === url.searchParams.get('to')) ?? '/';
     const pending: Pending = { state, exp: deps.now() + STATE_TTL_S * 1000, to };
-    const ask = new URL(`${HEVY_WEB}/oauth/authorize`);
+    const ask = new URL(deps.authorizeUrl ?? `${HEVY_WEB}/oauth/authorize`);
     ask.search = new URLSearchParams({ client_id: env.HEVY_CLIENT_ID, redirect_uri: `${url.origin}/oauth/callback`, state }).toString();
     return go(ask.href, [cookie(STATE, await seal(env.SESSION_KEY, STATE, pending), STATE_TTL_S)]);
   }

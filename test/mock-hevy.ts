@@ -3,7 +3,13 @@
 import type { Fetch } from '../src/worker/hevy.ts';
 import { CATALOGUE } from './helpers.ts';
 
-export type Fault = null | 401 | 403 | 429 | 400 | 500 | 'drop_before' | 'drop_after' | 'no_json';
+export type Fault =
+  | null | 400 | 401 | 403 | 404 | 408 | 409 | 429 | 500 | 503
+  | 'drop_before' | 'drop_after' | 'timeout'
+  /** Hevy stores the data and answers 201 with something we cannot use. */
+  | 'no_json' | 'null_body' | 'empty_object' | 'no_id' | 'bad_id';
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 export class MockHevy {
   secret = 'mock-client-secret-DO-NOT-LEAK';
   accounts: Record<string, { userId: string; username: string }> = { 'code-a': { userId: 'user-a', username: 'demo_a' }, 'code-b': { userId: 'user-b', username: 'demo_b' } };
@@ -14,10 +20,24 @@ export class MockHevy {
   history: any[] = [];
   calls: { method: string; path: string; body: any }[] = [];
   fault: Fault = null;
+  /** Milliseconds a write waits inside Hevy before it is stored. */
+  latency = 0;
   routineLimit = 4;
   descriptionLimit = Infinity;
+  titleLimit = Infinity;
+  /** What is left of two documented windows: every request per address, and workouts per account and day. */
+  quota = { address: Infinity, workouts: Infinity };
+  now = () => Date.now();
   refresh = 'mock-refresh-DO-NOT-LEAK';
   posts = () => this.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/v1/'));
+
+  /** Workouts logged in Hevy itself, each one starting after `from` (epoch seconds). */
+  addLater(count: number, from: number, user = 'user-a') {
+    for (let i = 0; i < count; i++) {
+      const at = (s: number) => new Date((from + 60 + i * 20 + s) * 1000).toISOString();
+      this.workouts.push({ id: `other-${this.workouts.length + 1}`, user, title: 'Chest day', description: 'Logged in Hevy', start_time: at(0), end_time: at(10), created_at: at(10), exercises: [{ exercise_template_id: 'MOCK-BENCH', title: 'Bench Press (Barbell)', sets: [{ type: 'normal', weight_kg: 60, reps: 8, distance_meters: null, duration_seconds: null, rpe: null }] }] });
+    }
+  }
 
   fetch: Fetch = async (input, init = {}) => {
     const url = new URL(input), method = init.method ?? 'GET';
@@ -37,7 +57,9 @@ export class MockHevy {
     const auth = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? '';
     const user = this.tokens.get(auth);
     if (!user || this.fault === 401) return reply({ error: 'unauthorized' }, 401);
-    if (this.fault === 429) return new Response(null, { status: 429 });
+    // Documented: 429 has an empty body and no Retry-After.
+    if (this.fault === 429 || this.quota.address-- <= 0) return new Response(null, { status: 429 });
+    if (method === 'POST' && url.pathname === '/v1/workouts' && this.quota.workouts-- <= 0) return new Response(null, { status: 429 });
     if (typeof this.fault === 'number') return reply({ error: 'private detail that must not leak' }, this.fault);
     if (this.fault === 'drop_before') throw new TypeError('connection lost');
 
@@ -47,21 +69,31 @@ export class MockHevy {
     if (method === 'GET') {
       if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', CATALOGUE.map((t) => ({ ...t, equipment: 'other', is_custom: false })));
       if (url.pathname === '/v1/workouts') return paged('workouts', mine(this.workouts).sort((a, b) => b.start_time.localeCompare(a.start_time)));
-      if (url.pathname === '/v1/routines') return paged('routines', mine(this.routines));
+      if (url.pathname === '/v1/workouts/count') return reply({ workout_count: mine(this.workouts).length });
+      if (url.pathname === '/v1/routines') return paged('routines', mine(this.routines).map(({ notes: _, ...r }) => r));
       if (url.pathname.startsWith('/v1/exercise_history/')) return reply({ exercise_history: this.history });
       const w = mine(this.workouts).find((x) => url.pathname === `/v1/workouts/${x.id}`);
-      return w ? reply(w) : reply({ error: 'not found' }, 404);
+      if (w) return reply(w);
+      const r = mine(this.routines).find((x) => url.pathname === `/v1/routines/${x.id}`);
+      return r ? reply({ routine: r }) : reply({ error: 'not found' }, 404);
     }
     if (method === 'POST') {
       const kind = url.pathname === '/v1/workouts' ? 'workout' : 'routine';
       const list = kind === 'workout' ? this.workouts : this.routines;
       if (kind === 'routine' && mine(list).length >= this.routineLimit) return reply({ error: 'routine-limit-exceeded', message: 'limit' }, 403);
-      const saved = { ...structuredClone(body[kind]), id: `${kind}-${list.length + 1}`, user, created_at: new Date().toISOString() };
+      if (this.latency) await sleep(this.latency);
+      const saved = { ...structuredClone(body[kind]), id: `${kind}-${list.length + 1}`, user, created_at: new Date(this.now()).toISOString() };
       if (saved.description) saved.description = saved.description.slice(0, this.descriptionLimit);
+      saved.title = saved.title.slice(0, this.titleLimit);
       list.push(saved);
       if (this.fault === 'drop_after') throw new TypeError('connection lost');
+      if (this.fault === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError');
       if (this.fault === 'no_json') return new Response('ok', { status: 201 });
+      if (this.fault === 'null_body') return reply(null, 201);
+      if (this.fault === 'empty_object') return reply({}, 201);
       const { user: _, is_private: __, ...out } = saved;
+      if (this.fault === 'no_id') delete out.id;
+      if (this.fault === 'bad_id') out.id = '../etc';
       return reply({ [kind]: kind === 'workout' ? [out] : out }, 201);
     }
     return reply({ error: 'method' }, 405);
