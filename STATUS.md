@@ -13,11 +13,17 @@ Updated 1 January 2027.
 
 ## Deployment
 
-1 January 2027. Cloudflare Workers Builds is connected to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
+Deployed 1 January 2027 at 19:15 (Europe/Madrid) by Cloudflare Workers Builds from `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off. Every push to `main` deploys.
 
 - Worker: `no-sled`
 - URL: https://no-sled.iap-enlace.workers.dev
-- First build: pending verification
+- Deployed commit: `b1ab1f1` (application code as in `e5dff5b`)
+- Cloudflare version: `2d716496-5266-412c-bab8-509d42869741`
+- Secrets present by name: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `SESSION_KEY`
+- Workers logs, traces and issues: off
+- `/`, `/privacy` and `/check` load. "Connect with Hevy" reaches Hevy's sign-in page. The consent screen behind it has not been seen
+- No `package-lock.json` yet, so the build resolves versions itself (it used Bun)
+- Pending: contact address in `site.json` (the privacy page says "address pending")
 
 ## Test ledger
 
@@ -28,7 +34,7 @@ Updated 1 January 2027.
 | Automated Chrome, simulated Hevy | 10 flows at 320, 390 and 430 px | Pass |
 | Deliberate bugs | 11 introduced, 11 caught | Pass |
 | Real Hevy account | None | **Not done** |
-| Cloudflare deployment | None. Wrangler was not available to check the configuration | **Not done** |
+| Cloudflare deployment | Build and deploy from `main`; three pages load in production | Pass |
 | Physical phone | None | **Not done** |
 
 The simulated Hevy was written from the public reference. It proves our side only.
