@@ -1,6 +1,6 @@
 # Status
 
-Updated 1 January 2027, after the visual system.
+Updated 2 January 2027, at the end of the design phase.
 
 **Gate B is open: it can be run, and it has not been run yet.** The owner says that the independent re-audit opened it. Its report is not in this repository. The corrections are merged in `main`, commit `d6f3d4b`.
 
@@ -9,8 +9,8 @@ The public name is now **Roxcost**. Repository, Worker, address, Hevy app and th
 | Phase | State |
 | --- | --- |
 | A. Audit and data model | Done |
-| B. Real integration | **Gate open, not passed.** It runs after the owner approves the visual system. Nobody has connected a real account |
-| Visual system | Done on the branch `claude/project-thread-87zbwg`. Waits for the approval of the owner |
+| B. Real integration | **Gate open, not passed.** It waits to be run with a real block. Nobody has connected a real account |
+| Visual system | Done and approved. Home, `/check` and `/privacy` |
 | C. Product interface | Not started. Waits for gate B to pass |
 | D. Validation and freeze | Not started |
 | E. Planner and AI | Not started |
@@ -22,14 +22,20 @@ Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privac
 
 - Tokens and components in `src/web/app.css`. Lanes and cost block in `src/web/parts.ts`. All of them, in every state, in `dist/design-sample.html` after a build. It is not deployed.
 - The home page shows the reference case (8 s faster, 15 s slower, 7 s slower overall). The engine compares the two sample sessions during the build.
-- `/check` keeps its order, texts and logic. In `check.ts` and `words.ts` only the name of the product changed, in four messages. The page gained the strip of steps, a "Now" mark, a link to an open preview, and a line that says that Hevy still shows the name No Sled.
-- **Found, and not changed because it is logic:** after one save that went well and a second one without an answer, reloading the page writes "Saved in Hevy" in step 4, which is about the first. The design hides that line while a save is waiting. The report still carries it.
+- `/check` keeps its order and texts. In `words.ts` and in two messages of `check.ts` only the name of the product changed. Its logic changed only as said below. The page gained the strip of steps, a "Now" mark, a link to an open preview, and a line that says that Hevy still shows the name No Sled.
+- Approved by the owner on 1 January 2027, on pictures at 390 px.
+
+### Step 4 and the report after a second save
+
+Found while designing, and corrected at the request of the owner. After one save that went well and a second one without an answer, the report still had the result of the first, and a reload wrote "Saved in Hevy" in step 4. Now every save takes back the earlier result of steps 4 and 5 from the page, the report and what the browser stores. While a save waits, step 4 and the report say that it is pending, also if an earlier version left something stored. The three flows that reproduce it are in commit `516bb98`, where they fail, and the three deliberate bugs are marked `S4`.
+
+**Seen on the way, and not changed because it is the engine:** two blocks with the same start and the same exercises, distance, weight and effort are taken as the same workout when one is searched for after a lost answer, even if the times differ and each one carries its own code. Step 5 then says that something changed.
 
 After gate B, with these components: planner, race player, results and demo.
 
 ## Tests of the current code
 
-Run on commit `2899f68`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `dcf27e6`, and the deliberate bugs on `890c360`, which only corrects one of them. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1):
 
@@ -38,10 +44,12 @@ On the owner's computer (Windows 11 ARM64, Node 26.15.1):
 | `npm test` | Simulated Hevy, Node | 223 of 223 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd, clock moved 2 minutes | 14 of 14 |
-| `npm run test:browser`: 73 flows at 320, 390 and 430 px, and the network guard. The three widths ran at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 219 of 219, and the guard |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 81 of 81 caught |
+| `npm run test:browser`: 76 flows at 320, 390 and 430 px, and the network guard. The three widths ran at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 228 of 228, and the guard |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 84 of 84 caught |
 | Real Hevy account | | **Not done** |
 | Physical phone, and the fonts of iPhone and Android | | **Not done** |
+
+On Linux with Chrome, the first version failed: without a condensed face the name on the home page did not fit. It was corrected, and now it is checked with such a face on every system.
 
 Five of those flows are new and measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width.
 
@@ -136,7 +144,7 @@ Not checked: the bypass list, which GitHub shows only to the owner. It should be
 
 ## Gate B checklist
 
-The gate is open. It runs after the owner approves the visual system.
+The gate is open. It waits to be run, with a real block.
 
 Stop date: 8 January 2027.
 
