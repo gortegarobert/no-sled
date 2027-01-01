@@ -2,6 +2,7 @@
 // Every flow runs in its own browser profile and its own simulated Hevy, once per screen width.
 //   CHROME=/path/to/browser   use this executable
 //   CHANNEL=msedge            force Edge (or chrome)
+//   WIDTHS=390                run at these widths only
 //   ONLY=M4,A1                run only the flows whose name contains one of these
 //   SHOTS=folder              save screenshots
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { open, type Flow } from './flow.ts';
 import { FLOWS } from './flows.ts';
 import { AUDIT } from './audit-flows.ts';
 
-const WIDTHS = [320, 390, 430];
+const WIDTHS = (process.env.WIDTHS ?? '320,390,430').split(',').map(Number);
 
 // Anything that is not this computer goes to a local proxy that refuses it and writes it down.
 // It also sees what page events miss, such as a connection the browser opens in advance.

@@ -14,7 +14,7 @@ No Sled is an independent companion for [Hevy](https://www.hevyapp.com/). It bui
 | Sign-in, encrypted session, Hevy requests | `src/worker` (Cloudflare Worker) |
 | Connection check and privacy page | `src/web` |
 
-There is no database. Training data stays in Hevy. No runtime dependencies.
+Training data stays in Hevy. The server only keeps a short register of writes, without training data, so that nothing is saved twice ([how](docs/SECURITY.md)). No runtime dependencies.
 
 ## Run it locally
 
@@ -24,8 +24,10 @@ Requires Node 22.
 npm install
 npm run typecheck
 npm test
-npm run test:browser   # Chrome, against a simulated Hevy. Set CHROME to its path if needed
-npm run dev:mock       # http://localhost:8787, simulated Hevy. Sign-in is only simulated in test:browser
+npm run test:browser   # Chrome or Edge, simulated Hevy, three widths. CHANNEL=msedge forces Edge
+npm run test:worker    # the built Worker in Cloudflare's runtime, simulated Hevy
+npm run test:mutants   # deliberate bugs that the tests have to catch
+npm run dev:mock       # http://localhost:8787, with a simulated Hevy and sign-in
 ```
 
 ## Deploy
@@ -34,7 +36,7 @@ npm run dev:mock       # http://localhost:8787, simulated Hevy. Sign-in is only 
 2. Set its redirect URI to `https://YOUR-HOST/oauth/callback`.
 3. Add three secrets to the Worker: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` and `SESSION_KEY` (any random text of 32 characters or more).
 4. Put a contact address in `site.json`. The privacy page shows it.
-5. Run `npm run deploy`, or connect the repository to Cloudflare Workers Builds.
+5. Run `npm run deploy`, or connect the repository to Cloudflare Workers Builds. The first deploy creates the Durable Object class `WriteLedger`. Nothing has to be created by hand.
 
 Then open `/check` and follow the six steps.
 

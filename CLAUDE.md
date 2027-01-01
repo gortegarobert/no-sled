@@ -18,16 +18,18 @@ Independent project, not affiliated with Hevy or HYROX.
 - `npm test` runs the engine and server tests (simulated Hevy)
 - `npm run typecheck`
 - `npm run build` writes `dist/`
-- `npm run test:browser` needs Google Chrome at `/usr/bin/google-chrome` (Linux)
+- `npm run test:browser` runs Chrome or Edge at 320, 390 and 430 px. `CHANNEL=msedge` forces Edge
+- `npm run test:worker` runs the built Worker in workerd with a real Durable Object
+- `npm run test:mutants` checks that the tests catch deliberate bugs (`-- --browser` for all)
 - `npm run dev:mock` serves the app against a simulated Hevy
 - Deploy: push to `main`. Cloudflare Workers Builds deploys it. Do not deploy by hand.
 
 ## Layout
 
 - `src/core/`: engine (rules, planner, timer, net blocks, Hevy payloads, history marker)
-- `src/worker/`: Cloudflare Worker (OAuth, encrypted cookie, calls to Hevy)
+- `src/worker/`: Cloudflare Worker (OAuth, encrypted cookie, calls to Hevy, register of writes)
 - `src/web/`: `/check` and `/privacy`; the product interface is not started
-- `test/`: node tests and the simulated Hevy; `scripts/`: build, mock server, browser check
+- `test/`: node tests and the simulated Hevy; `scripts/`: build, mock server, browser and runtime checks
 - `docs/`: AUDIT, ENGINE, MARKER, SECURITY
 
 ## Rules that do not bend

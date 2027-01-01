@@ -1,0 +1,27 @@
+# Runs every check on clean machines. It has no secrets and deploys nothing: Hevy is simulated.
+# Cloudflare deploys `main` on its own, without waiting for this.
+name: checks
+on: { push: {}, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, channel: chrome }
+          - { os: windows-latest, channel: msedge }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:worker
+      - run: npm run test:browser
+        env: { CHANNEL: '${{ matrix.channel }}' }
+      - run: npm run test:mutants

@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "test:browser": "npm run build && node --import tsx scripts/browser-check.ts",
+    "test:worker": "npm run build && node --import tsx scripts/worker-check.mjs",
+    "test:mutants": "node --import tsx scripts/mutants.ts",
     "dev:mock": "npm run build && node --import tsx scripts/mock-server.ts",
     "deploy": "npm run build && wrangler deploy"
   },
