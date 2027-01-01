@@ -98,11 +98,18 @@ const MUTANTS: Mutant[] = [
   { id: 'S4', what: 'a new save keeps the result of the one before', file: 'src/web/check.ts', from: 'report: withoutResult(withoutStep6(notSeenYet(k))), op: {', to: 'report: withoutStep6(notSeenYet(k)), op: {', flows: 'S4 after', dies: 'S4 after a good save' },
   { id: 'S4', what: 'while a save waits, what is stored about another one is told', file: 'src/web/check.ts', from: "unresolved(k) ? { ...withoutResult(k.report)", to: "Boolean(0) ? { ...withoutResult(k.report)", flows: 'S4 ', dies: 'S4 ' },
   { id: 'S4', what: 'step 4 is painted with what is stored, not with the save that waits', file: 'src/web/check.ts', from: "if (id === 's4' && unresolved(kept)) return paint(id, null, waiting(kept));", to: '', flows: 'S4 after', dies: 'S4 after a good save' },
+
+  // Two blocks with the same start and the same work.
+  { id: 'start', what: 'the same start and the same work are enough, whatever the marker says', file: 'src/core/reconcile.ts', from: "if (apart <= SECOND && work) return twin(sent, w);", to: "if (apart <= SECOND && work) return 'same';", dies: 'same start: a second block that never arrived' },
+  { id: 'start', what: 'without a marker, another length is the same block', file: 'src/core/reconcile.ts', from: "<= SECOND ? 'same' : 'maybe';", to: "<= SECOND ? 'same' : 'same';", dies: 'same start: if the first one lost its marker' },
+  { id: 'start', what: 'a cut marker of another id proves that it is another block', file: 'src/core/reconcile.ts', from: "if (markerIds(w.description).length) return 'maybe';", to: 'if (markerIds(w.description).length) return null;', dies: 'same start: the evidence, piece by piece' },
+  { id: 'start', what: 'the same record under another id is another block', file: 'src/core/reconcile.ts', from: "JSON.stringify({ ...ours.record, id: '' }) ? 'same' : null;", to: "JSON.stringify({ ...ours.record, id: '' }) ? null : null;", dies: 'guard, same start: the same block is still recognised' },
+  { id: 'start', what: 'in the page, the second block is found as the first', file: 'src/core/reconcile.ts', from: "if (apart <= SECOND && work) return twin(sent, w);", to: "if (apart <= SECOND && work) return 'same';", flows: 'same start', dies: 'same start: a second block with other times' },
 ];
 
 const root = resolve('.'), browser = process.argv.includes('--browser');
 const list = MUTANTS.filter((m) => browser || !m.flows);
-const TESTS = ['audit', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'reaudit', 'reaudit2', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
+const TESTS = ['audit', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'reaudit', 'reaudit2', 'samestart', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
 const copies: string[] = [];
 function newCopy() {
   const dir = mkdtempSync(join(tmpdir(), 'no-sled-'));
@@ -134,7 +141,7 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,step 6') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6') : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');

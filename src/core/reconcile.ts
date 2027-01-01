@@ -1,5 +1,5 @@
 // After a lost answer: is this item in Hevy the one we tried to save?
-import { ID_PATTERN, markerIds } from './marker.ts';
+import { ID_PATTERN, decodeMarker, markerIds } from './marker.ts';
 import { nativeText, type RoutinePayload, type SavedExercise, type SavedWorkout, type Unreadable, type WorkoutPayload } from './hevy.ts';
 
 export interface SavedRoutine { id: string; title: string; created_at: string; exercises: SavedExercise[]; unreadable?: Unreadable[] }
@@ -19,6 +19,19 @@ export const isVague = (x: Row) => hides(x, 'title', 'start_time', 'created_at',
 const SECOND = 1000, DAY = 86_400_000;
 const sameWork = (a: readonly SavedExercise[], b: readonly SavedExercise[]) => a.length > 0 && nativeText(a) === nativeText(b);
 
+/**
+ * Same start and same work, without our id. Two blocks can have both and differ only in times that
+ * Hevy has no field for, so the rest has to agree too. A whole marker of another id has all the times:
+ * it is the same record saved from another tab, or it is another block. Without one there is only the
+ * length, and if that is not the same either, nobody can tell.
+ */
+function twin(sent: WorkoutPayload, w: SavedWorkout): Evidence {
+  const theirs = decodeMarker(w.description), ours = decodeMarker(sent.workout.description);
+  if (theirs.ok && ours.ok) return JSON.stringify({ ...theirs.record, id: '' }) === JSON.stringify({ ...ours.record, id: '' }) ? 'same' : null;
+  if (markerIds(w.description).length) return 'maybe';
+  return Math.abs(Date.parse(w.end_time) - Date.parse(sent.workout.end_time)) <= SECOND ? 'same' : 'maybe';
+}
+
 export function workoutEvidence(id: string, sent: WorkoutPayload, w: SavedWorkout): Evidence {
   const ids = markerIds(w.description);
   // The id is enough, even if the rest of the marker was cut or the workout was edited later.
@@ -26,7 +39,7 @@ export function workoutEvidence(id: string, sent: WorkoutPayload, w: SavedWorkou
   const apart = Math.abs(Date.parse(w.start_time) - Date.parse(sent.workout.start_time));
   const work = sameWork(sent.workout.exercises, w.exercises), ours = work || w.title.startsWith('No Sled');
   if (Number.isNaN(apart)) return ours ? 'maybe' : 'unclear';
-  if (apart <= SECOND && work) return 'same';
+  if (apart <= SECOND && work) return twin(sent, w);
   // It carries the code of another session.
   if (ids.length) return null;
   if (apart <= SECOND) return 'maybe';
