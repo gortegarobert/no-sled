@@ -26,7 +26,7 @@ npm run typecheck
 npm test
 npm run test:browser   # Chrome or Edge, simulated Hevy, three widths. CHANNEL=msedge forces Edge
 npm run test:worker    # the built Worker in Cloudflare's runtime, simulated Hevy
-npm run test:mutants   # deliberate bugs that the tests have to catch
+npm run test:mutants   # deliberate bugs that the tests have to catch. -- --browser for all of them
 npm run dev:mock       # http://localhost:8787, with a simulated Hevy and sign-in
 ```
 

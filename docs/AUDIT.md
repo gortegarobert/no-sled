@@ -35,13 +35,14 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 4. **Privacy cannot be read back.** `is_private` is not in the workout response, so a person has to check it in Hevy.
 5. **Description length.** No limit is documented. A full session uses about 1,000 characters.
 6. **Error body.** Only 400 and the routine 403 are documented for writes. 401, 429 and 5xx handling follows HTTP convention.
-7. **Order of `GET /v1/workouts`.** Not documented. A search reads every page and compares with `GET /v1/workouts/count`. That the count matches the list is documented by name only, and has to be seen with a real account: if it does not, a negative search will never be conclusive, and a lost save will stay pending.
+7. **Order of `GET /v1/workouts`.** Not documented. A search reads every page and compares with `GET /v1/workouts/count`. That the count matches the list is documented by name only, and has to be seen with a real account: if it does not, a negative search will never be conclusive, and a lost save will stay pending. Step 6 of `/check` compares them and adds `workout_count` to the report. That is information for us: a difference never fails the step nor allows a second save.
 8. **Exercise names.** The catalogue is only visible after connecting. Titles in `stations.ts` are search hints and may not exist.
 9. **Shared IP.** Hevy counts requests per IP. Workers may share outgoing addresses with other customers, so a 429 that is not ours is possible.
 10. **Freeing a slot.** It is not stated whether a disconnected account still counts towards the 10.
 11. **Roxzone.** The Singles rulebook does not define how to time it. Our convention is our own and is labelled that way.
 12. **Which limit was reached.** A 429 does not say whether it is the 5 minute window or the 24 hour one, so the page names both.
-13. **Values that come back changed.** If Hevy rounds weights to more than 10 g, or changes times or sets on its own, every saved session would read as edited. Gate B shows it in step 5, field by field.
+13. **Values that come back changed.** If Hevy moves a weight by more than 5 g, a time or the length by more than a second, or changes sets on its own, every saved session would read as edited. Gate B shows it in step 5, field by field, with weights to the gram: 4 g are reported there, although the history accepts it.
+14. **Empty lists.** Not documented: which `page_count` an account without workouts has. 0 and 1 are both accepted. Any other answer without its list is unreadable.
 
 ## Added on 1 January 2027, after the external audit
 

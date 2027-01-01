@@ -15,42 +15,74 @@ Hevy documents no idempotency key, so a request that gets no answer may or may n
 
 | State | Meaning | Can it be sent? |
 | --- | --- | --- |
-| no row | Never sent, or Hevy refused it | Yes |
+| no row | Never sent, or Hevy refused it | Yes, if the workout is less than 30 days old |
 | `sending` | On its way. After 30 s without an end, it becomes `unknown` | No |
 | `unknown` | Sent, and nobody knows how it ended | No |
 | `absent` | A complete search did not find it. Lasts 10 minutes | Yes, if the athlete asks |
 | `saved` | In Hevy | No. The same request gets the first result |
 
 - The row is written before the request goes out. Without the register, nothing is sent.
+- Every attempt has its own random code, and Hevy is read between two commands to the register. So what a check learns is filed under the attempt it began with. An old check that ends during a retry cannot free it, and the page is told "not there" only if the register agrees. The one thing that counts from any attempt is that the workout is in Hevy, because that only ever blocks a write.
 - If the register fails after Hevy answered, the row stays as `sending`, which blocks a copy.
 - Only 400, 401, 403, 404, 405, 413, 415, 422 and 429 count as a refusal. Any other failure is `unknown`, and so is a 2xx without a usable id.
 - The same workout under two ids, as from two tabs, is one operation: the register compares a fingerprint of the content. Routines have no start time, so the same plan can be saved twice on purpose, and only the id counts.
-- A workout that started more than 30 days ago is refused. Rows last 40 days, so none disappears while its workout could still be sent.
+- A workout that started more than 30 days ago is not written. Rows last 40 days, so none disappears while its workout could still be sent. The limit is for new writes only: a save on record can be checked, and is answered with what is known, at any age.
+- Routines have no start time, so they have no age limit. The same request sent more than 40 days later would create a second routine.
 - If the athlete deletes the workout in Hevy and confirms a new save, it is written again.
 
 ### Looking in Hevy
 
 `POST /api/workouts/check` and `/api/routines/check` read the whole list, ten pages per request, and never write in Hevy.
 
-- **Found:** the id is in the description, even in a cut marker, or the start and every set are the same.
-- **Possible:** same start, a date that cannot be read, or a No Sled title within a day without a code. Nothing can be sent. The athlete can say "It is this one".
-- **Not found:** only if every workout was seen once, the count from `/v1/workouts/count` was the same before and after, and the search began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
+- **Found:** the id is in the description, even in a cut marker, or the start and every set are the same. For a routine, only the whole id in the title.
+- **Possible:** same start, a date that cannot be read, or a No Sled title within a day without a code. For a routine, the beginning of the id, as in a cut title, or any shared exercise. Nothing can be sent. The athlete can say "It is this one".
+- **Not found:** only if the search was complete and began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
 - **Anything else:** it stays pending.
+
+A search is complete only if all of this is true:
+
+- The first page was read, whatever the count says. A count of zero proves nothing on its own.
+- Every answer had its list, the page that was asked for, and a usable id, title and exercises in every item. An answer without its list is unreadable, not empty.
+- No id was seen twice, and the number of pages did not change.
+- For workouts, `/v1/workouts/count` gave the same number before and after, and it is the number of workouts read. A count that cannot be read is unknown, not zero. Hevy has no count for routines, so there the pages have to agree with each other.
+
+If the count and the list do not agree in a real account, no search will ever be complete and a lost save will stay pending. That never allows a copy. Step 6 of `/check` compares the two and reports it, without changing the result of the step.
 
 What is left: if Hevy stored the workout, and then its description, title and start were all changed before the search, it would not be recognised. The athlete confirms every retry.
 
 ### What the register stores
 
-Operation id (random), fingerprint (HMAC-SHA-256 with a key derived from `SESSION_KEY`), state, the id Hevy gave, two times, and during a search the first 13 characters of the Hevy ids already seen. The object's name is another HMAC of the Hevy user id. No training data, no user id, no name, no token. Rows are deleted 40 days after they last changed, and the whole object when it is empty.
+One Durable Object per Hevy account. Its name is an HMAC-SHA-256 of the Hevy user id. It has one row per save:
 
-Changing `SESSION_KEY` changes every name and fingerprint, so the old register is no longer found. A save that was pending is then searched for in Hevy before it can be sent again.
+| Column | Content |
+| --- | --- |
+| `kind` | Workout or routine |
+| `id` | The 10 random characters of the save. They are also in the marker or title in Hevy |
+| `print` | Fingerprint of the content: HMAC-SHA-256 with a key derived from `SESSION_KEY` |
+| `state` | One of the states above |
+| `hevy_id` | The whole id that Hevy gave to the workout or routine |
+| `at`, `touched` | When it was sent, and when the row last changed |
+| `gen` | Random code of the attempt |
+| `scan` | Only during a search: when it began, page, number of pages, count, the first 13 characters of every Hevy id read, and the **whole** id of a possible match |
+
+It holds no exercises, loads, times of the workout, name, token or Hevy user id in clear. It is still personal data. The names and fingerprints are pseudonyms, not anonymous: whoever has `SESSION_KEY` and a Hevy user id can find that person's register, and can test whether a given workout is in it. The rows show when somebody saved something and which items in Hevy are theirs.
+
+**How long.** A row is deleted 40 days after it last changed, and the whole object when it is empty. A search that was left half way stays in its row until someone finishes it or the row is deleted. That deletion is ours and is not the end: Cloudflare can restore a SQLite Durable Object to [any point in the last 30 days](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), so a deleted row can be recovered for up to 30 days more. About 70 days in all.
+
+**How much.** 500 rows per account, about 12 saves a day for 40 days. After that new saves are refused with `register_full`, because removing a row early would allow a copy. Saves on record can still be checked. One search notes down 5,000 ids at most, about 80 kB. In a longer history a match is still found, but "not found" is never concluded. A row without a search is under 1 kB, so a full register is under 1 MB, and the worst case, 500 searches left half way, is about 40 MB. Cloudflare allows [8 MB per row, and 1 GB per object and 5 GB per account on the free plan](https://developers.cloudflare.com/durable-objects/platform/limits/).
+
+### Changing `SESSION_KEY`
+
+**A pending save is not recovered after this change.** It changes the name of every object, every fingerprint and the code under which the browser keeps its data. So the old register is no longer found, the page no longer offers the pending save, and nothing is searched for before the same workout is sent again: a copy is possible. A test fixes this behaviour (`limit: with another SESSION_KEY`). Before changing it, check that no save is pending. If it has to be changed at once, look in Hevy by eye before repeating a save. Recovering on its own would need the old key to stay in service next to the new one, which is not built.
+
+The old registers stay until their own 40 days are over.
 
 ### Cost on the free plan
 
 | | Per save | Per check | Free limit |
 | --- | --- | --- | --- |
 | Worker requests | 1 | 1 per 100 workouts | 100,000 a day |
-| Durable Object requests | 2 | 2 or 3 per request | 100,000 a day |
-| Requests to Hevy | 1 | 13 at most | 50 per Worker request |
+| Durable Object requests | 2, or 4 to replace a deleted copy | 2 or 3 per request | 100,000 a day |
+| Requests to Hevy | 1, or 2 | 12 at most | 50 per Worker request |
 | Rows written | about 4, plus an index | 1 or 2 | 100,000 a day |
 | CPU | not measured in Cloudflare | about 2.5 ms of parsing for 10 full pages, measured in Node | 10 ms |
