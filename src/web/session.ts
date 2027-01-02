@@ -33,6 +33,8 @@ export interface Draft {
   picks: Record<string, Template | null>;
   /** The same for a routine. Apart, because there the exercise has to be read before doing it. */
   routinePicks: Record<string, Template | null>;
+  /** Times in a row that an exercise could not be added to the athlete's list. After two, this plan does not try again. */
+  doubts: number;
   workout: WorkoutSave | null;
   routine: RoutineSave | null;
 }
@@ -41,7 +43,7 @@ export interface Draft {
 const USUAL: Gear[] = ['skierg', 'rowerg', 'wallball', 'space', 'treadmill', 'kettlebells', 'dumbbells', 'cable'];
 export const fresh = (setup?: Setup, fields: Draft['fields'] = {}): Draft => ({
   v: 1, at: 0, owner: null, setup: setup ?? { division: 'WO', format: 'H', minutes: 60, runMode: 'treadmill', gear: USUAL, swaps: {} },
-  pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, routinePicks: {}, workout: null, routine: null,
+  pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, routinePicks: {}, doubts: 0, workout: null, routine: null,
 });
 /** The same plan again. What was done, its times and its saves stay with the session before. */
 export const again = (d: Draft): Draft => ({
@@ -183,12 +185,12 @@ export function claim(s: Storage, d: Draft, account: string, now: number): Draft
  */
 export function release(s: Storage, d: Draft, now: number): Draft {
   if (d.owner) try { putAside(s, { ...d, log: null }, now); } catch { return d; }
-  return d.owner ? { ...d, owner: null, picks: {}, routinePicks: {}, routine: null } : d;
+  return d.owner ? { ...d, owner: null, picks: {}, routinePicks: {}, doubts: 0, routine: null } : d;
 }
 /** After Disconnect: nothing of a session that is already in Hevy, and all of one that is not. What waits for an answer waits for its account. */
 export function leave(s: Storage, d: Draft, now: number): Draft {
   const { routine } = release(s, d, now), still = waits(routine?.state) ? routine : null;
-  return trained(d) ? { ...d, picks: {}, routinePicks: {}, routine: still } : { ...fresh(), ...(still ? { owner: d.owner, routine: still } : {}) };
+  return trained(d) ? { ...d, picks: {}, routinePicks: {}, doubts: 0, routine: still } : { ...fresh(), ...(still ? { owner: d.owner, routine: still } : {}) };
 }
 /** The same two rules when it happens on another page of ours. */
 export function leftElsewhere(s: Storage, account: string, now: number): void { const d = read(s); if (d?.owner === account) write(s, { ...leave(s, d, now), at: now }); }

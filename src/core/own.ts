@@ -29,6 +29,9 @@ export function ownExercise(code: string): OwnExercise | null {
 const BODY = ['reps_only', 'bodyweight_reps'];
 export const findOwn = (x: OwnExercise, list: readonly Template[]): Template | null => list.find((t) => t.isCustom && (t.type === x.exercise_type || (BODY.includes(t.type) && BODY.includes(x.exercise_type))) && t.title.trim().toLowerCase() === x.title.toLowerCase()) ?? null;
 
+/** The same name, but it cannot be used: another type, which Hevy does not let change, or not marked as the athlete's own. A copy would only confuse. */
+export const wrongType = (x: OwnExercise, list: readonly Template[]): Template | null => (findOwn(x, list) ? null : list.find((t) => (t.isCustom || t.type === x.exercise_type) && t.title.trim().toLowerCase() === x.title.toLowerCase()) ?? null);
+
 /** The names of the types in the Hevy app, from its help pages. For whoever creates the exercise by hand. */
 export const TYPE_NAME: Record<string, string> = { short_distance_weight: 'Weight & Distance', weight_reps: 'Weight & Reps', reps_only: 'Bodyweight Reps', duration: 'Duration', weight_duration: 'Duration & Weight' };
 

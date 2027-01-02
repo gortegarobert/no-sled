@@ -95,23 +95,33 @@ Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privac
 
 Found while designing, and corrected at the request of the owner. After one save that went well and a second one without an answer, the report still had the result of the first, and a reload wrote "Saved in Hevy" in step 4. Now every save takes back the earlier result of steps 4 and 5 from the page, the report and what the browser stores. While a save waits, step 4 and the report say that it is pending, also if an earlier version left something stored. The three flows that reproduce it are in commit `516bb98`, where they fail, and the three deliberate bugs are marked `S4`.
 
+## The exercises that Hevy lacks, first use with a real account
+
+On `715b275` the owner saw twice that we could not tell if the exercise had been added, and no routine was created. **Treadmill Sled Push was in the account, once, with our type and muscles, and the owner had not created it.** So the permission arrives and Hevy creates it.
+
+| | |
+| --- | --- |
+| Cause | The reference of Hevy says that the answer is JSON with a number. Two other public clients of the API report that it is the id alone, as plain text. Our code took that for a lost answer. Each try got one exercise further. **The status and the body have not been seen in our own account yet** |
+| Why the tests passed | The simulated Hevy copied the reference |
+| Now | An answer of success counts as created, and the exercise is used by its id. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
+
 ## The target inside each exercise
 
 Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is an exercise of the athlete's own, one for each account: created by Roxcost after the athlete confirms it, or by hand if Hevy refuses. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
 
 ## Tests of the current code
 
-Run on commit `0301799`, which has the same product and the same build as `8042eba`, where the browser flows ran. After it, only this file and the script of the pictures changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on the commit CODE. After it, only this file and the script of the pictures changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test` | Simulated Hevy, Node | 284 of 284 |
+| `npm test` | Simulated Hevy, Node | 287 of 287 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 15 of 15 |
-| `npm run test:browser`: 134 checks at 320, 390 and 430 px, the network guard among them. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 402 of 402 |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 170 of 170 caught |
+| `npm run test:browser`: 135 checks at 320, 390 and 430 px, the network guard among them. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 405 of 405 |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 178 of 178 caught |
 | This change with a real Hevy account: the corrected routine above all, whether Hevy gives back the notes of its exercises, and whether it creates the two exercises with the type that is asked for | | **Not done** |
 | On a physical phone: a whole race in real time, locked screen, screen kept on, fonts of iPhone and Android | | **Not reported** |
 

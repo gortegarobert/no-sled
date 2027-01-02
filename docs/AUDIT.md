@@ -13,7 +13,7 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 | Sign-in | `hevy.com/oauth/authorize` with `client_id`, `redirect_uri`, `state`. Scopes are fixed in the app settings, not in the URL | authentication |
 | Token | `POST hevy.com/api/token`. Valid 3,600 s. The code works once, for 10 minutes | authentication |
 | Identity | The token response includes `user_id` and `username` whatever the scopes, so `read-profile` is not needed | authentication |
-| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. `modify-exercise` includes reading exercises, and it is the one that creates them. The scopes of an app cannot be changed in the portal, so the owner created it again with this one on 2 January 2027 | authentication |
+| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. `modify-exercise` includes reading exercises, and it is the one that creates them. Its real answer is reported to be the id alone, as plain text, and not the JSON with a number of the reference ([one client](https://github.com/tomtorggler/hevy-mcp-server/pull/12), [another](https://github.com/khglynn/hevy-mcp/pull/37)). The scopes of an app cannot be changed in the portal, so the owner created it again with this one on 2 January 2027 | authentication |
 | Page size | Workouts and routines 10, exercise templates 100 | docs |
 | Limits | 1,000 requests per 5 min per IP, 1,000 workouts per 24 h and 40 routines per 5 min per account. 429 has no body and no `Retry-After` | rate-limits |
 | Number types | `reps`, `distance_meters` and `duration_seconds` are integers. `weight_kg` is a number | docs |

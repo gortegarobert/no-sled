@@ -19,7 +19,10 @@ export const WORDS: Record<string, string> = {
 export const OWN_WORDS: Record<string, string> = {
   forbidden: 'Hevy did not let Roxcost add exercises to your list. You can add them yourself, as said below.',
   exercise_limit: 'Your Hevy account has no room for another exercise of your own. Free accounts can have 7.',
-  pending: 'We cannot tell yet if the exercise was added to your list, so the routine was not created. Wait two minutes and try again. It will not be added twice.',
+  pending: 'We cannot tell yet if the exercise was added to your list. Wait two minutes and try again. Your list is read first, so one that is there is not added again.',
+  exercise_type: 'Your list already has an exercise with that name, and Roxcost cannot use it for this target. Rename it or delete it in Hevy, or choose another one below.',
+  // The second time in a row, whatever the reason.
+  twice: 'It did not work the second time either, so Roxcost stops trying for this plan. Look in Hevy for the exercise. If it is there, read your list again. If not, add it yourself as said below, or choose another one.',
 };
 
 /** What the athlete reads when a read fails. It says nothing about any save, because a read cannot know. */
