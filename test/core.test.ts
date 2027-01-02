@@ -212,6 +212,8 @@ test('core own: five requests at once add one exercise, and every later one gets
   assert.equal(b.mock.added().length, 1); assert.ok(all.every((r) => [200, 201].includes(r.res.status) || r.body.error === 'pending'));
   const again = await add(b, s); assert.deepEqual([again.res.status, again.body.template?.id, b.mock.added().length], [200, 'own-1', 1]);
   assert.deepEqual(b.mock.added()[0], { title: 'Treadmill Sled Push', exercise_type: 'short_distance_weight', equipment_category: 'machine', muscle_group: 'quadriceps', other_muscles: ['glutes', 'calves'] });
+  // One that the athlete added by hand is not in our register. The list is what knows it.
+  const c = new Browser(), t = await c.connect(); c.mock.hasOwn(); assert.deepEqual([(await add(c, t)).res.status, c.mock.added().length], [200, 0], 'one that was there is added again');
 });
 test('core own: two routines in a row with the treadmill push add it once, and both have their 16 exercises', async () => {
   assert.match(readFileSync('wrangler.jsonc', 'utf8'), /^  "vars": \{ "HEVY_ADDS_EXERCISES": "yes" \}/m, 'it is off in production');

@@ -192,7 +192,7 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "the time is not checked when it is read back", file: 'src/web/race.ts', from: "r.loads, got, r.timed)", to: "r.loads, got)", flows: "core own: every block", dies: "core own: every block" },
   { id: 'own', what: "burpees are read in kilometres", file: 'src/core/own.ts', from: "o.unit !== 'm' || t.type ===", to: "o.unit !== 'm' || Boolean(1) || t.type ===", dies: "core own: with the real" },
   { id: 'own', what: "any exercise with the name is taken as ours", file: 'src/core/own.ts', from: "t.isCustom && (t.type === x.exercise_type ||", to: "(Boolean(1) ||", dies: "core own: one of the athlete" },
-  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return reply({ template: there });", to: "", dies: "core own: a lost answer" },
+  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return reply({ template: there });", to: "", dies: "core own: five" },
   { id: 'own', what: "an exercise whose answer was lost is added again at once", file: 'src/worker/app.ts', from: "if (from < c.op.at + QUIET_MS) {", to: "if (Boolean(0)) {", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise that was lost can never be added", file: 'src/worker/app.ts', from: "else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());", to: "", dies: "core own: a lost answer" },
   { id: 'own', what: "a lost answer counts as a refusal of the exercise", file: 'src/worker/app.ts', from: "lost ? 'unknown' : 'refused'", to: "'refused'", dies: "core own: a lost answer" },
