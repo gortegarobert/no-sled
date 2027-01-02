@@ -11,7 +11,7 @@ The public name is **Roxcost**. Repository, Worker, address, Hevy app and the ti
 | A. Audit and data model | Done |
 | B. Real integration | **Passed** on 2 January 2027, with a real account |
 | Visual system | Done and approved |
-| C. Product interface | Layer 1 written and tested with a simulated Hevy. In a pull request, not deployed. **Not used yet with a real account or on a phone** |
+| C. Product interface | Layer 1 merged in `f43ab3d`, and the build of Cloudflare for that commit passed. Three corrections after a judge tried it without an account, below, are in a pull request. Tested with a simulated Hevy. **Not used yet with a real account or on a phone** |
 | D. Validation and freeze | Not started |
 | E. Planner and AI | The planner by rules is in phase C. AI not started |
 | F. Entry | Not started |
@@ -43,6 +43,16 @@ Real account, physical phone, `/check` in production at `ef828c2`.
 - What the real list has and lacks for our 31 exercises is in `docs/AUDIT.md`.
 - Two blocks with the same start and the same work are now told apart when one is searched for after a lost answer. It has its own pull request, [no-sled#3](https://github.com/gortegarobert/no-sled/pull/3), and this branch includes it.
 
+### After a judge tried production without an account
+
+| What was missing | Now |
+| --- | --- |
+| The result gave no analysis without Hevy | Station, Roxzone, next run and whole block of each station, as a baseline and without causes. "See it compared" opens two made-up sessions, compared by the engine in the page. The same blocks stay after connecting, if Hevy has nothing equal |
+| The tape of the next run crossed the line | The sum is written, and every tape starts at the line. Transitions have their own term and row if they changed, and if not, the block says so |
+| The estimate was one figure | Runs, stations and transitions, with the pace. An optional pace changes the estimate, whether it fits and the ways out. It is kept apart from the plan and is never sent |
+
+Equivalences, saves, history and the race clock did not change. The cost block is the same piece everywhere, so history shows the new drawing too.
+
 ## Visual system
 
 Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privacy`.
@@ -58,17 +68,17 @@ Found while designing, and corrected at the request of the owner. After one save
 
 ## Tests of the current code
 
-Run on commit `0716fb1`. After it, only the contact address in `site.json` and this file changed. With the address, everything but the deliberate bugs was run again on this computer, with the same results. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `95d9868`. After it, only this file changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test` | Simulated Hevy, Node | 249 of 249 |
+| `npm test` | Simulated Hevy, Node | 259 of 259 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 14 of 14 |
-| `npm run test:browser`: 97 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 291 of 291, and the guard at each width |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 108 of 108 caught |
+| `npm run test:browser`: 100 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 300 of 300, and the guard at each width |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 117 of 117 caught |
 | Product with a real Hevy account: a whole session, a routine, the history | | **Not done** |
 | Product on a physical phone: taps while training, locked screen, screen kept on, fonts of iPhone and Android | | **Not done** |
 

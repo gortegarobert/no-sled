@@ -5,12 +5,12 @@ import { RPE_VALUES } from '../core/marker.ts';
 import { missingData, type Analysis, type BlockResult, type Mismatch } from '../core/netblock.ts';
 import type { NextSession } from '../core/next.ts';
 import type { Plan, PlannedStation } from '../core/plan.ts';
-import { DEFAULT_PACE_S_PER_KM, TRANSITION_ESTIMATE_S } from '../core/plan.ts';
-import { DIVISION_LABEL, FORMAT_LABEL, STATION_NAME, isPracticeFormat, runDistanceM, type Unit } from '../core/rules.ts';
-import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from '../core/segments.ts';
+import { DEFAULT_PACE_S_PER_KM, TRANSITIONS, TRANSITION_ESTIMATE_S } from '../core/plan.ts';
+import { DIVISION_LABEL, FORMAT_LABEL, FRACTION, STATION_NAME, isPracticeFormat, runDistanceM, type Unit } from '../core/rules.ts';
+import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, segIndex, type Performed, type SessionRecord } from '../core/segments.ts';
 import { optionByCode, type StationOption } from '../core/stations.ts';
 import { costBlock, laneNo, safe } from './parts.ts';
-import { segmentName, type Fields } from './session.ts';
+import { paceOf, segmentName, type Fields, type Pace } from './session.ts';
 import { notComparable } from './words.ts';
 
 export const amount = (unit: Unit, value: number) => (unit === 'm' ? `${value.toLocaleString('en-US')} m` : unit === 'reps' ? `${value} reps` : `${clock(value)} of work`);
@@ -50,7 +50,14 @@ export function planned(s: PlannedStation, f: Record<string, Fields>, edit = tru
   return `<li class="stop">${head}<p class="small">${safe(standing(o))}</p>${controls && `<details id="d-${s.station}"><summary>Change exercise or load</summary>${controls}</details>`}</li>`;
 }
 export const plannedAll = (p: Plan, f: Record<string, Fields>, edit = true) => `<ol class="lanes">${p.stations.map((s) => planned(s, f, edit)).join('')}</ol>`;
-export const ASSUMES = `Estimated at ${clock(DEFAULT_PACE_S_PER_KM)} per km, ${TRANSITION_ESTIMATE_S} s for each transition and a fixed time for each station. It is not your goal.`;
+/** What the estimate is made of, and the pace it assumes. */
+const breakdown = (p: Plan) => list([
+  [`Runs, ${8 * FRACTION[p.input.format]} km at ${clock(p.paceSPerKm)}/km`, clock(p.parts.runS)], ['Stations', clock(p.parts.stationsS)],
+  [`Transitions, ${TRANSITIONS} of ${TRANSITION_ESTIMATE_S} s`, clock(p.parts.transitionsS)], ['Estimated total', clock(p.estimateS)],
+]) + `<p class="small">${p.input.paceSPerKm === undefined ? `${clock(p.paceSPerKm)}/km is our assumption.` : `${clock(p.paceSPerKm)}/km is the pace you gave.`} Each station has a fixed time of ours. An estimate, not your goal.</p>`;
+/** Changes the estimate and nothing else of the plan. */
+export const paceField = (x: Pace) => `<fieldset><legend>Your run pace per km, optional</legend><div class="two">${([['min', 'Minutes', String(Math.floor(DEFAULT_PACE_S_PER_KM / 60))], ['sec', 'Seconds', String(DEFAULT_PACE_S_PER_KM % 60).padStart(2, '0')]] as const)
+  .map(([k, label, hint]) => `<label>${label}<input id="pace-${k}" data-pace="${k}" value="${safe(x[k])}" placeholder="${hint}" inputmode="numeric" maxlength="2" autocomplete="off" aria-describedby="paceWhy"></label>`).join('')}</div><p id="paceWhy" role="status">${safe(paceOf(x).why ?? '')}</p></fieldset>`;
 /** Whether it fits, said as it is, with only the ways out that the engine has checked. */
 export function fit(p: Plan): string {
   const about = Math.ceil(p.estimateS / 60), time = p.conflicts.find((c) => c.kind === 'time');
@@ -58,7 +65,7 @@ export function fit(p: Plan): string {
   const ways = p.alternatives.map((a) => a.kind === 'format' ? `<button class="quiet" data-do="format" data-to="${a.format}">Change to ${FORMAT_LABEL[a.format]}</button>` : `<button class="quiet" data-do="minutes" data-to="${a.minutes}">Change to ${a.minutes} min</button>`).join('');
   return others + (time
     ? `<p class="notice warn"><span>It does not fit. ${safe(time.message)}${ways ? '' : others ? ' Less volume would not solve the rest.' : ' No shorter format or longer time here fits either.'}</span></p>${ways && `<p class="row">${ways}</p>`}`
-    : `<p class="notice"><span>About ${about} min of ${p.input.minutes}.</span></p>`) + `<p class="small">${ASSUMES}</p>`;
+    : `<p class="notice"><span>About ${about} min of ${p.input.minutes}.</span></p>`) + breakdown(p);
 }
 
 // ------------------------------------------------------------------ race
@@ -116,16 +123,37 @@ function cost(b: BlockResult, r: SessionRecord): string {
   return `${costBlock(b.station, b.block!, b.reference!.block, b.delta!)}<p class="small">${safe(notes.join(' '))}</p>`;
 }
 const net = (n: number) => (n === 0 ? 'No change' : `${Math.abs(n)}s ${n < 0 ? 'faster' : 'slower'}`);
-/** The blocks of a session. The one that cost most is first, and it says so. The rest go in race order. */
-export function blocks(a: Analysis, r: SessionRecord, key = ''): string {
+/** The blocks of a session. The one that cost most is first, and it says so. The rest go in race order.
+ *  `mine`: false for an example, which is nobody's. */
+export function blocks(a: Analysis, r: SessionRecord, key = '', mine = true): string {
   const loss = a.biggestLoss && a.blocks[a.biggestLoss.station - 1]!, valid = a.blocks.filter((b) => b.status === 'valid').length;
   const whole = a.sessionDelta === null ? '' : `<p><b>Whole session: ${net(a.sessionDelta)}</b>, in active time.</p>`;
-  const top = loss ? `<h3>Your biggest loss</h3>${cost(loss, r)}`
+  const top = loss ? `<h3>${mine ? 'Your' : 'The'} biggest loss</h3>${cost(loss, r)}`
     : valid ? `<p class="notice"><span>${valid === 8 ? 'No block lost time.' : valid === 1 ? 'The one block that could be compared lost no time.' : `None of the ${valid} compared blocks lost time.`}</span></p>` : '';
   const rest = a.blocks.filter((b) => b !== loss).map((b) => b.status === 'valid'
     ? `<details id="b${key}-${b.station}"><summary class="lane"><span class="lane-n">${laneNo(b.station)}</span><b>${STATION_NAME[b.station]}</b><span class="num">${net(b.delta!.net)}</span></summary>${cost(b, r)}</details>`
     : `<p class="lane"><span class="lane-n">${laneNo(b.station)}</span><b>${STATION_NAME[b.station]}</b><span class="num">${b.block ? clock(b.block.totalS) : 'No time'}</span></p><p class="small">${safe(noComparison(b, r.stations[b.station - 1]!))}</p>`).join('');
   return `${whole}${top}<h3>${loss ? 'The other blocks, in race order' : 'Blocks, in race order'}</h3>${rest}<p class="small">A block is the walk in, the station, the walk out and the next run. Blocks are compared only if division, format, run surface, exercise, work, load, level and machine are the same.</p>`;
+}
+/**
+ * One session on its own: what each block took, and nothing about why. `known`: the history was read and
+ * has nothing equal. Without it, nothing is said about what Hevy may have.
+ */
+export function baseline(a: Analysis, r: SessionRecord, known: boolean): string {
+  const rows = a.blocks.map((b) => {
+    const mine = r.stations[b.station - 1] ?? null, o = mine && optionByCode(mine.code), last = b.station === 8;
+    const took = (kind: 'in' | 'station' | 'out' | 'run', n: number) => r.splits[segIndex(kind, n)] ?? null;
+    const walkIn = took('in', b.station), walkOut = last ? 0 : took('out', b.station);
+    const parts: [string, number | null][] = [['Station', took('station', b.station)], ['Roxzone', walkIn === null || walkOut === null ? null : walkIn + walkOut], ...(last ? [] : [['Next run', took('run', b.station + 1)] as [string, number | null]])];
+    const notes = [
+      o && o.basis !== 'race' ? `In place of ${STATION_NAME[b.station]}. It is not the race station.` : '',
+      b.status === 'baseline' ? '' : noComparison(b, mine), b.corrected ? 'Includes a time corrected by hand.' : '',
+    ].filter(Boolean).join(' ');
+    return `<li class="stop"><p class="lane"><span class="lane-n">${laneNo(b.station)}</span><b>${safe(o?.name ?? STATION_NAME[b.station])}</b><span class="num">${b.block ? `Block ${clock(b.block.totalS)}` : 'No block'}</span></p>
+<dl class="parts">${parts.map(([name, s]) => `<div><dt>${name}</dt><dd class="num">${s === null ? 'No time' : clock(s)}</dd></div>`).join('')}</dl>${notes && `<p class="small">${safe(notes)}</p>`}</li>`;
+  }).join('');
+  return `<p><b>${known ? 'Nothing equal before it in Hevy, so this is your baseline.' : 'This is your baseline.'}</b> One session says how long each block took, not why. Once it is in Hevy, the next equal session is compared with it.</p>
+<ol class="lanes">${rows}</ol><p class="small">A block is the walk in, the station, the walk out and the next run. Roxzone is the two walks. The last station has no walk out and no next run.${a.run1S === null ? '' : ` Run 1, ${clock(a.run1S)}, comes before the first block.`}</p>`;
 }
 export function proposal(n: NextSession): string {
   if (n.kind === 'repeat') return `<p>${safe(n.why)}</p>`;

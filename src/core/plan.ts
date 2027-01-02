@@ -11,6 +11,8 @@ export type RunMode = (typeof RUN_MODES)[number];
 export const DEFAULT_PACE_S_PER_KM = 330;
 export const TRANSITION_ESTIMATE_S = 20;
 export const TRANSITIONS = 15;
+/** Seconds per km that an estimate accepts: 2:00 to 15:00. */
+export const PACE_LIMITS = [120, 900] as const;
 
 export interface PlanInput {
   division: Division; format: Format; minutes: Minutes; gear: readonly Gear[]; runMode: RunMode;
@@ -39,6 +41,9 @@ export interface Plan {
   stations: PlannedStation[];
   availableS: number;
   estimateS: number;
+  /** What the estimate is made of. The three add up to it. */
+  parts: { runS: number; stationsS: number; transitionsS: number };
+  paceSPerKm: number;
   targetS: number | null;
   volume: number;
   conflicts: Conflict[];
@@ -62,7 +67,7 @@ function planStation(station: StationNo, division: Division, format: Format, gea
 
 /** Everything that stops a plan from being ready, for one format and one amount of time. */
 function assess(input: PlanInput, stations: readonly PlannedStation[], gear: ReadonlySet<Gear>, pace: number) {
-  const estimateS = sumEstimate(stations, input.format, pace), availableS = input.minutes * 60;
+  const parts = partsOf(stations, input.format, pace), estimateS = parts.runS + parts.stationsS + parts.transitionsS, availableS = input.minutes * 60;
   const conflicts: Conflict[] = [];
   for (const s of stations) {
     if (!s.option) conflicts.push({ kind: 'no_option', station: s.station, message: `No safe option for station ${s.station} with this gear. Add equipment or leave it out and record a partial session.` });
@@ -73,24 +78,24 @@ function assess(input: PlanInput, stations: readonly PlannedStation[], gear: Rea
   if (estimateS > availableS) {
     conflicts.push({ kind: 'time', estimateS, availableS, message: `${FORMAT_LABEL[input.format]} needs about ${Math.ceil(estimateS / 60)} min. You have ${input.minutes}.` });
   }
-  return { estimateS, availableS, conflicts };
+  return { parts, estimateS, availableS, conflicts };
 }
 
-const sumEstimate = (stations: readonly PlannedStation[], format: Format, pace: number) =>
-  Math.round(8 * FRACTION[format] * pace) + stations.reduce((a, s) => a + s.estimateS, 0) + TRANSITIONS * TRANSITION_ESTIMATE_S;
+const partsOf = (stations: readonly PlannedStation[], format: Format, pace: number): Plan['parts'] =>
+  ({ runS: Math.round(8 * FRACTION[format] * pace), stationsS: stations.reduce((a, s) => a + s.estimateS, 0), transitionsS: TRANSITIONS * TRANSITION_ESTIMATE_S });
 
 /** `swaps` holds the athlete's own station choices. A swap that needs absent gear is refused. */
 export function buildPlan(input: PlanInput, swaps: Partial<Record<StationNo, string>> = {}): Plan {
   const gear = new Set(input.gear);
   const pace = input.paceSPerKm ?? DEFAULT_PACE_S_PER_KM;
-  if (!(pace >= 120 && pace <= 900)) throw new RangeError('Run pace must be between 2:00 and 15:00 per km');
+  if (!(pace >= PACE_LIMITS[0] && pace <= PACE_LIMITS[1])) throw new RangeError('Run pace must be between 2:00 and 15:00 per km');
   for (const [n, code] of Object.entries(swaps)) {
     const o = optionByCode(code);
     if (!o || o.station !== Number(n) || !canUse(o, gear)) throw new RangeError(`Station ${n} cannot use "${code}" with this gear`);
   }
   const make = (format: Format) => STATIONS.map((n) => planStation(n, input.division, format, gear, swaps[n]));
   const stations = make(input.format);
-  const { estimateS, availableS, conflicts } = assess(input, stations, gear, pace);
+  const { parts, estimateS, availableS, conflicts } = assess(input, stations, gear, pace);
 
   // Shorter formats first, then more time. Offered only if nothing else stops them: with a station
   // that has no option, no change of format or time makes the session ready.
@@ -105,7 +110,7 @@ export function buildPlan(input: PlanInput, swaps: Partial<Record<StationNo, str
     if (minutes) alternatives.push({ kind: 'minutes', minutes });
   }
   return {
-    input, runM: runDistanceM(input.format), stations, availableS, estimateS,
+    input, runM: runDistanceM(input.format), stations, availableS, estimateS, parts, paceSPerKm: pace,
     targetS: input.targetS ?? null, volume: FRACTION[input.format], conflicts, alternatives,
     ready: conflicts.length === 0,
   };

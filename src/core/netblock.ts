@@ -187,6 +187,13 @@ export function describe(d: Delta, stationWord: string): string[] {
   return out;
 }
 
+/** The same change as a sum, e.g. "−8s station", "+ 15s next run", "= +7s net". Transitions only if they changed. */
+export function equation(d: Delta): string[] {
+  const sign = (s: number) => (s < 0 ? '−' : s > 0 ? '+' : '');
+  const [first, ...rest] = [[d.station, 'station'], ...(d.transition !== 0 ? [[d.transition, 'transitions']] : []), ...(d.nextRun !== null ? [[d.nextRun, 'next run']] : [])] as [number, string][];
+  return [`${sign(first![0])}${Math.abs(first![0])}s ${first![1]}`, ...rest.map(([s, name]) => `${s < 0 ? '−' : '+'} ${Math.abs(s)}s ${name}`), `= ${sign(d.net)}${Math.abs(d.net)}s net`];
+}
+
 /** Comparison against the athlete's own goal. Kept apart from history on purpose. */
 export function versusTarget(r: SessionRecord, targets: readonly (number | null)[]): { index: number; overS: number } | null {
   let worst: { index: number; overS: number } | null = null;
