@@ -215,7 +215,8 @@ test('B1 20,000 random races with pauses: rebuilt time equals real time, rounded
     let t = t0, log = ok(start(newLog('aaaaaaaaaa'), t));
     for (let i = 0, n = 1 + rnd(5); i < n; i++) {
       if (rnd(2)) { t += 1 + rnd(90_000); log = ok(pause(log, t)); t += 1 + rnd(40_000); log = ok(resume(log, t)); }
-      t += 800 + rnd(200_000);
+      // From one second on. A shorter one can round to zero, and then it is not counted (audit 1, A4).
+      t += 1000 + rnd(200_000);
       log = ok(next(log, t));
     }
     const { splits, pausedS } = toSplits(log);

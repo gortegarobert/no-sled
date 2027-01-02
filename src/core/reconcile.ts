@@ -53,19 +53,23 @@ export function workoutEvidence(id: string, sent: WorkoutPayload, w: SavedWorkou
 
 /** Every code in a title, each one whole: a longer one is not cut to make it fit. */
 const codesIn = (title: string) => [...title.matchAll(/#([\p{L}\p{N}\p{M}]+(?:[-_]+[\p{L}\p{N}\p{M}]+)*)/gu)].map((m) => m[1]!);
+/** The whole ids in our own notes of a routine. Nothing else in a note is read as a code. */
+const notedIn = (r: SavedRoutine) => r.exercises.flatMap((e) => [...(e.notes ?? '').matchAll(/Roxcost code #([a-z0-9]{10})(?![\p{L}\p{N}\p{M}_-])/gu)].map((m) => m[1]!));
 /** Our id cut short, or inside something longer. Close, and no proof. */
 export const nearCode = (id: string, title: string) => title.toLowerCase().includes(id) || codesIn(title).some((c) => id.startsWith(c));
 /**
- * Routines have no description to hold a marker, only the id in the title. Only the whole id proves
- * that it is ours, wherever it is in the title. The start of it, the same exercises or a good date are
- * a doubt, and the athlete decides. Other codes prove nothing, except one with the form of a whole id
- * in one of our titles: that is another routine. `sentAt` is in milliseconds.
+ * Hevy does not return the notes of a routine, where a marker would fit. The id is in the note of an
+ * exercise, and in the title of the ones saved before that. Only the whole id proves that it is ours,
+ * wherever it is in the title. The start of it, the same exercises or a good date are a doubt, and the
+ * athlete decides. Other codes prove nothing, except a whole id in our note, or a code with the form of
+ * one in one of our titles: that is another routine. `sentAt` is in milliseconds.
  */
 export function routineEvidence(id: string, sent: RoutinePayload, sentAt: number, r: SavedRoutine): Evidence {
-  const codes = codesIn(r.title), titled = r.title.startsWith('No Sled');
-  if (codes.includes(id)) return 'same';
+  const codes = codesIn(r.title), noted = notedIn(r), titled = r.title.startsWith('No Sled');
+  if (codes.includes(id) || noted.includes(id)) return 'same';
   if (nearCode(id, r.title)) return 'maybe';
   if (titled && codes.some((c) => ID_PATTERN.test(c))) return null;
+  if (noted.length) return null;
   const created = Date.parse(r.created_at);
   // A minute of margin for clocks that disagree.
   if (created < sentAt - 60 * SECOND) return null;

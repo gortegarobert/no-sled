@@ -18,6 +18,7 @@ import { REAUDIT } from './reaudit-flows.ts';
 import { REAUDIT2 } from './reaudit2-flows.ts';
 import { DESIGN } from './design-flows.ts';
 import { RACE } from './race-flows.ts';
+import { CORE } from './core-flows.ts';
 
 const WIDTHS = (process.env.WIDTHS ?? '320,390,430').split(',').map(Number);
 
@@ -45,7 +46,7 @@ const ua = await (await browser.newPage()).evaluate(() => navigator.userAgent);
 console.log(`Browser: ${/Edg\//.test(ua) ? 'Microsoft Edge' : 'Chrome'} ${browser.version()} (${which}) on ${process.platform} ${process.arch}. Hevy: simulated.`);
 
 const only = process.env.ONLY?.split(',');
-const flows = [...FLOWS, ...AUDIT, ...REAUDIT, ...REAUDIT2, ...DESIGN, ...RACE].filter((f) => !only || only.some((o) => f.name.includes(o)));
+const flows = [...FLOWS, ...AUDIT, ...REAUDIT, ...REAUDIT2, ...DESIGN, ...RACE, ...CORE].filter((f) => !only || only.some((o) => f.name.includes(o)));
 const failures: string[] = [];
 async function run(f: Flow, width: number) {
   const w = await open(browser, width);

@@ -117,7 +117,7 @@ test('verification lists every difference', () => {
 test('routine payload: planned targets, no results, no machine weight', () => {
   const plan = buildPlan({ division: 'MO', format: 'H', minutes: 60, gear: ALL_GEAR.filter((g) => g !== 'sled'), runMode: 'treadmill' });
   const p = buildRoutine(plan, MAPPING, 'k3f9aaaaaa', { 2: 999, 3: 45 }).routine;
-  assert.equal(p.title, 'No Sled Half #k3f9aaaaaa', 'the whole id: a shorter code could belong to another routine');
+  assert.equal(p.title, 'No Sled Half · Men Open'); assert.match(p.exercises.at(-1)!.pinned_notes.at(-1)!.content, /#k3f9aaaaaa\./, 'the whole id: a shorter code could belong to another routine');
   assert.equal(p.folder_id, null);
   assert.equal(p.exercises.length, 16);
   assert.equal(p.exercises[3]!.sets[0]!.weight_kg, null);

@@ -1,12 +1,13 @@
 // The screens of the product as HTML text. They only draw: what they say comes from src/core. The demo
 // of the home page is drawn with these same functions, so it cannot look better than the product.
 import { clock, otherName, type Template } from '../core/hevy.ts';
+import { madeFrom } from '../core/own.ts';
 import { RPE_VALUES } from '../core/marker.ts';
 import { missingData, type Analysis, type BlockResult, type Mismatch } from '../core/netblock.ts';
 import type { NextSession } from '../core/next.ts';
 import type { Plan, PlannedStation } from '../core/plan.ts';
 import { DEFAULT_PACE_S_PER_KM, TRANSITIONS, TRANSITION_ESTIMATE_S } from '../core/plan.ts';
-import { DIVISION_LABEL, FORMAT_LABEL, FRACTION, STATION_NAME, isPracticeFormat, runDistanceM, type Unit } from '../core/rules.ts';
+import { DIVISION_LABEL, FORMAT_LABEL, FRACTION, STATION_NAME, isPracticeFormat, runDistanceM, type StationNo, type Unit } from '../core/rules.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, segIndex, type Performed, type SessionRecord } from '../core/segments.ts';
 import { optionByCode, type StationOption } from '../core/stations.ts';
 import { costBlock, laneNo, safe } from './parts.ts';
@@ -15,7 +16,8 @@ import { notComparable } from './words.ts';
 
 export const amount = (unit: Unit, value: number) => (unit === 'm' ? `${value.toLocaleString('en-US')} m` : unit === 'reps' ? `${value} reps` : `${clock(value)} of work`);
 const opt = (value: string, text: string, chosen: boolean) => `<option value="${safe(value)}"${chosen ? ' selected' : ''}>${safe(text)}</option>`;
-export const list = (rows: readonly (readonly [string, string])[]) => `<ul class="list">${rows.map(([a, b]) => `<li><b>${safe(a)}</b><span class="num">${safe(b)}</span></li>`).join('')}</ul>`;
+/** `figures`: short values that never break. Without it, a long one goes on below. */
+export const list = (rows: readonly (readonly [string, string])[], figures = true) => `<ul class="list">${rows.map(([a, b]) => `<li><b>${safe(a)}</b><span${figures ? ' class="num"' : ''}>${safe(b)}</span></li>`).join('')}</ul>`;
 export const day = (s: number) => new Date(s * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** What an exercise is next to the race. A substitute never passes for the station. */
@@ -123,11 +125,15 @@ function cost(b: BlockResult, r: SessionRecord): string {
   return `${costBlock(b.station, b.block!, b.reference!.block, b.delta!)}<p class="small">${safe(notes.join(' '))}</p>`;
 }
 const net = (n: number) => (n === 0 ? 'No change' : `${Math.abs(n)}s ${n < 0 ? 'faster' : 'slower'}`);
+const second = (n: number) => `${n} second${n === 1 ? '' : 's'}`;
+/** In the middle of a sentence. A brand keeps its capitals. */
+const inSentence = (n: StationNo) => (n === 1 ? STATION_NAME[n] : STATION_NAME[n].toLowerCase());
 /** The blocks of a session. The one that cost most is first, and it says so. The rest go in race order.
  *  `mine`: false for an example, which is nobody's. */
 export function blocks(a: Analysis, r: SessionRecord, key = '', mine = true): string {
   const loss = a.biggestLoss && a.blocks[a.biggestLoss.station - 1]!, valid = a.blocks.filter((b) => b.status === 'valid').length;
-  const whole = a.sessionDelta === null ? '' : `<p><b>Whole session: ${net(a.sessionDelta)}</b>, in active time.</p>`;
+  const whole = a.sessionDelta === null ? '' : `<p><b>Whole session: ${net(a.sessionDelta)}</b>, in active time.${a.sessionDelta < 0 && a.biggestLoss ? ` You improved overall, but the ${inSentence(a.biggestLoss.station)} cost you ${second(a.biggestLoss.net)} in its block.` : ''}</p>${
+    list([['Run 1, before the first block', net(a.run1Delta!)], ['The eight blocks together', net(a.sessionDelta - a.run1Delta!)], ['Whole session', net(a.sessionDelta)]])}`;
   const top = loss ? `<h3>${mine ? 'Your' : 'The'} biggest loss</h3>${cost(loss, r)}`
     : valid ? `<p class="notice"><span>${valid === 8 ? 'No block lost time.' : valid === 1 ? 'The one block that could be compared lost no time.' : `None of the ${valid} compared blocks lost time.`}</span></p>` : '';
   const rest = a.blocks.filter((b) => b !== loss).map((b) => b.status === 'valid'
@@ -168,16 +174,17 @@ export function proposal(n: NextSession): string {
 
 // ------------------------------------------------------------------ result: correct it, and what goes to Hevy
 /** What was done at a station, to be corrected. */
-export function did(s: PlannedStation, f: Fields = {}): string {
+export function did(s: PlannedStation, f: Fields = {}, tookS: number | null = null): string {
   const o = s.option!;
   return `<details id="w-${s.station}"><summary class="lane"><span class="lane-n">${laneNo(s.station)}</span><b>${safe(o.name)}</b></summary>
-<div class="two">${field(o, 'value', { m: 'Metres done', reps: 'Reps done', s: 'Seconds of work' }[o.unit], f.value ?? String(s.target!.value), `inputmode="${o.unit === 'm' ? 'decimal' : 'numeric'}"`)}
+<div class="two">${field(o, 'value', { m: 'Metres done', reps: 'Reps done', s: 'Seconds of work' }[o.unit], f.value ?? String(o.unit === 's' ? tookS ?? '' : s.target!.value), `inputmode="${o.unit === 'm' ? 'decimal' : 'numeric'}"`)}
 <label>RPE<select id="${o.code}-rpe" data-field="rpe" data-code="${o.code}">${opt('', 'Not set', !f.rpe)}${RPE_VALUES.map((v) => opt(String(v), String(v), f.rpe === String(v))).join('')}</select></label></div>${effort(o, s.loadKg, f, o.basis === 'race' ? s.race.loadNote : null)}</details>`;
 }
 /** Which Hevy exercise a station is logged under. Without the same one, nothing is chosen for the athlete. */
-export function pick(key: string, name: string, o: StationOption | null, chosen: Template | null, close: readonly Template[], rest: readonly Template[]): string {
+export function pick(key: string, name: string, o: StationOption | null, chosen: Template | null, close: readonly Template[], rest: readonly Template[], kind: 'workout' | 'routine' = 'workout', own: string | null = null): string {
   const group = (label: string, all: readonly Template[]) => (all.length ? `<optgroup label="${label}">${all.map((t) => opt(t.id, t.title, t.id === chosen?.id)).join('')}</optgroup>` : '');
-  const say = !chosen ? 'Goes in the description only. Nothing is logged under another exercise.'
-    : o && otherName(o, chosen) ? `Logged under “${chosen.title}”, and the description says that it was ${o.name}.` : '';
-  return `<label>${safe(name)}<select id="pick-${key}" data-pick="${key}">${opt('', 'Description only', !chosen)}${group('Closest names', close)}${group('Others that can store it', rest)}</select></label>${say && `<p class="small">${safe(say)}</p>`}`;
+  const made = madeFrom(chosen) !== null;
+  const say = made ? 'It is added to your own exercises in Hevy once, and every routine uses the same one.' : !chosen ? (kind === 'routine' ? 'It stays out of the routine, and only the notes have it.' : 'Goes in the description only. Nothing is logged under another exercise.')
+    : o && otherName(o, chosen) ? `Logged under “${chosen.title}”, and the ${kind === 'routine' ? 'notes say that it is' : 'description says that it was'} ${o.name}.` : '';
+  return `<label>${safe(name)}<select id="pick-${key}" data-pick="${key}" data-kind="${kind}">${own ? opt('new', `Add “${own}” to my exercises`, made) : ''}${opt('', kind === 'routine' ? 'Not in the routine' : 'Description only', !chosen)}${group('Closest names', close)}${group('Others that can store it', rest)}</select></label>${say && `<p class="small">${safe(say)}</p>`}`;
 }

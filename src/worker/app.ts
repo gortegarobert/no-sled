@@ -1,8 +1,9 @@
-import { DIVISIONS, FORMATS, MINUTES, STATIONS, type Format, type StationNo } from '../core/rules.ts';
+import { DIVISIONS, FORMATS, MINUTES, STATIONS, type StationNo } from '../core/rules.ts';
 import { ALL_GEAR } from '../core/stations.ts';
 import { RUN_MODES, buildPlan, type PlanInput } from '../core/plan.ts';
 import { ID_PATTERN, validateRecord } from '../core/marker.ts';
-import { buildRoutine, buildWorkout, contentText, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { buildRoutine, buildWorkout, routineContent, workoutContent, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { findOwn, ownExercise } from '../core/own.ts';
 import { isVague, nearCode, routineEvidence, workoutEvidence, type Evidence, type SavedRoutine } from '../core/reconcile.ts';
 import type { SavedWorkout } from '../core/hevy.ts';
 import { HISTORY_WEEKS } from '../core/loads.ts';
@@ -14,6 +15,8 @@ export interface Env {
   HEVY_CLIENT_ID: string;
   HEVY_CLIENT_SECRET: string;
   SESSION_KEY: string;
+  /** 'yes' only once the Hevy app has the scope modify-exercise. Without it the page explains how to add an exercise by hand. */
+  HEVY_ADDS_EXERCISES?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** Durable Object namespace: one register of writes per Hevy account. */
   LEDGER: LedgerNamespace;
@@ -112,7 +115,7 @@ function loadsOf(x: unknown): Partial<Record<StationNo, number | null>> {
 
 type Item = SavedWorkout | SavedRoutine;
 interface Operation {
-  kind: Kind; id: string; print: string; sentAt: number; accept: string | undefined;
+  kind: 'workout' | 'routine'; id: string; print: string; sentAt: number; accept: string | undefined;
   /** Too old for a new write. */
   old: boolean;
   build(id: string): WorkoutPayload | RoutinePayload;
@@ -179,22 +182,28 @@ export function createApp(deps: Deps) {
   }
 
   /** The checks shared by every request that can lead to a write. */
-  async function readOperation(req: Request, env: Env, url: URL, kind: Kind, looking: boolean): Promise<Operation | Response> {
+  async function trusted(req: Request, env: Env, url: URL): Promise<{ s: Session; text: string } | Response> {
     if (req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
     if (!(req.headers.get('content-type') ?? '').startsWith('application/json')) return json({ error: 'invalid' }, 415);
     const s = await session(req, env);
     if (!s) return json({ error: 'reauth' }, 401);
     if (!sameText(s.csrf, req.headers.get('x-ns-csrf') ?? '')) return json({ error: 'forbidden' }, 403);
     const text = await readText(req);
-    if (text === null) return json({ error: 'invalid' }, 413);
+    return text === null ? json({ error: 'invalid' }, 413) : { s, text };
+  }
+  const ledgerFor = async (env: Env, s: Session) => ledgerOf(env.LEDGER, await tag(env.SESSION_KEY, 'ledger', s.userId, 32));
 
+  async function readOperation(req: Request, env: Env, url: URL, kind: 'workout' | 'routine', looking: boolean): Promise<Operation | Response> {
+    const t = await trusted(req, env, url);
+    if (t instanceof Response) return t;
+    const { s, text } = t;
     try {
-      const { sentAt, accept, ...body } = keysOnly(JSON.parse(text), ['account', 'confirmed', 'performed', 'record', 'mapping', 'id', 'plan', 'loads', 'sentAt', 'accept']);
+      const { sentAt, accept, ...body } = keysOnly(JSON.parse(text), ['account', 'confirmed', 'performed', 'record', 'mapping', 'id', 'plan', 'loads', 'timed', 'sentAt', 'accept']);
       need(body.confirmed === true && (looking || (sentAt === undefined && accept === undefined)));
       need(sentAt === undefined || (Number.isInteger(sentAt) && (sentAt as number) > 0));
       need(accept === undefined || (typeof accept === 'string' && TEMPLATE_ID.test(accept)));
       if (body.account !== (await accountTag(env.SESSION_KEY, s.userId))) return json({ error: 'other_account' }, 409);
-      let id: string, old = false, format: Format, build: (id: string) => WorkoutPayload | RoutinePayload;
+      let id: string, old = false, content: string, build: (id: string) => WorkoutPayload | RoutinePayload;
       if (kind === 'workout') {
         const b = keysOnly(body, ['account', 'confirmed', 'performed', 'record', 'mapping']);
         // The athlete confirms the save, and confirms that the work was really done.
@@ -202,19 +211,19 @@ export function createApp(deps: Deps) {
         const record = validateRecord(b.record), mapping = mappingOf(b.mapping), start = record.startedAt * 1000;
         need(start <= deps.now() + 60_000);
         old = start < deps.now() - MAX_AGE_MS;
-        id = record.id; format = record.format; build = (x) => buildWorkout({ ...record, id: x }, mapping);
+        id = record.id; build = (x) => buildWorkout({ ...record, id: x }, mapping); content = workoutContent(buildWorkout({ ...record, id: '0000000000' }, mapping), record.format);
       } else {
-        const b = keysOnly(body, ['account', 'confirmed', 'id', 'plan', 'mapping', 'loads']);
-        need(typeof b.id === 'string' && ID_PATTERN.test(b.id));
-        const plan = planOf(b.plan), mapping = mappingOf(b.mapping), loads = loadsOf(b.loads);
-        id = b.id as string; format = plan.input.format; build = (x) => buildRoutine(plan, mapping, x, loads);
+        const b = keysOnly(body, ['account', 'confirmed', 'id', 'plan', 'mapping', 'loads', 'timed']);
+        need(typeof b.id === 'string' && ID_PATTERN.test(b.id) && (b.timed === undefined || b.timed === true));
+        const plan = planOf(b.plan), mapping = mappingOf(b.mapping), loads = loadsOf(b.loads), timed = b.timed === true;
+        id = b.id as string; build = (x) => buildRoutine(plan, mapping, x, loads, timed); content = routineContent(plan, mapping, loads, timed);
       }
       build(id);
       return {
         kind, id, build, old, accept: accept as string | undefined, sentAt: Math.min((sentAt as number | undefined) ?? deps.now(), deps.now()),
         // The content without the id, so the same workout is recognised under another one.
-        print: await tag(env.SESSION_KEY, 'content', contentText(build('0000000000'), format), 16),
-        hevy: hevy(deps.fetch, s.token), ledger: ledgerOf(env.LEDGER, await tag(env.SESSION_KEY, 'ledger', s.userId, 32)),
+        print: await tag(env.SESSION_KEY, 'content', content, 16),
+        hevy: hevy(deps.fetch, s.token), ledger: await ledgerFor(env, s),
       };
     } catch (e) {
       if (e instanceof BadRequest || e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError) return json({ error: 'invalid' }, 422);
@@ -251,6 +260,51 @@ export function createApp(deps: Deps) {
     })();
     ctx?.waitUntil(work.catch(() => {}));
     return json({ id: await work, op: o.id, sent: payload, at: deps.now() }, 201);
+  }
+
+  /**
+   * An exercise of ours in the athlete's own list: the one that is there, or a new one, once. The list
+   * of Hevy decides, and it is read first. The register covers what the list cannot know yet: a request
+   * on its way in another tab, or one whose answer was lost.
+   */
+  async function own(req: Request, env: Env, url: URL, ctx?: Context): Promise<Response> {
+    const t = await trusted(req, env, url);
+    if (t instanceof Response) return t;
+    let code: string;
+    try {
+      const b = keysOnly(JSON.parse(t.text), ['account', 'confirmed', 'code']);
+      need(b.confirmed === true && typeof b.code === 'string' && ownExercise(b.code));
+      if (b.account !== (await accountTag(env.SESSION_KEY, t.s.userId))) return json({ error: 'other_account' }, 409);
+      code = b.code as string;
+    } catch { return json({ error: 'invalid' }, 422); }
+    if (env.HEVY_ADDS_EXERCISES !== 'yes') return json({ error: 'forbidden' }, 403);
+    const x = ownExercise(code)!, h = hevy(deps.fetch, t.s.token), ledger = await ledgerFor(env, t.s);
+    const from = deps.now(), there = findOwn(x, await h.everyTemplate());
+    if (there) return json({ template: there });
+    const print = await tag(env.SESSION_KEY, 'content', `exercise:${x.title}:${x.exercise_type}`, 16);
+    const claim = () => ledger.claim('exercise', code, print, false, deps.now());
+    let c = await claim();
+    if (!c.go && 'op' in c && c.op.state !== 'sending') {
+      // It was created, or may have been, and it is not in the list. Too early, that proves nothing.
+      if (from < c.op.at + QUIET_MS) return json({ error: 'pending', waitS: Math.ceil((c.op.at + QUIET_MS - from) / 1000) }, 409);
+      if (c.op.state === 'saved') await ledger.forget('exercise', code, c.op.gen, deps.now()); else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());
+      c = await claim();
+    }
+    if (!c.go) return 'no' in c ? json({ error: c.no }, c.no === 'conflict' ? 409 : 503) : json({ error: 'pending', waitS: 30 }, 409);
+    const { gen } = c;
+    const work = (async () => {
+      let id: string;
+      try { id = await h.createExercise(x); } catch (e) {
+        const lost = !(e instanceof HevyError) || e.code === 'unknown_outcome';
+        await note(ledger.settle('exercise', code, gen, lost ? 'unknown' : 'refused', deps.now()));
+        throw lost ? new HevyError('unknown_outcome', 502) : e;
+      }
+      await note(ledger.settle('exercise', code, gen, { saved: id }, deps.now()));
+    })();
+    ctx?.waitUntil(work.catch(() => {}));
+    await work;
+    const made = findOwn(x, await h.everyTemplate());
+    return made ? json({ template: made, created: true }, 201) : json({ error: 'pending', waitS: QUIET_MS / 1000 }, 409);
   }
 
   /** What the register knows without looking in Hevy. null if it has to be looked up. */
@@ -347,7 +401,7 @@ export function createApp(deps: Deps) {
     const path = url.pathname;
     if (path === '/api/session' && req.method === 'GET') {
       const s = await session(req, env);
-      return json(s ? { connected: true, username: s.username, account: await accountTag(env.SESSION_KEY, s.userId), expiresAt: s.exp, since: s.since, csrf: s.csrf } : { connected: false });
+      return json(s ? { connected: true, username: s.username, account: await accountTag(env.SESSION_KEY, s.userId), expiresAt: s.exp, since: s.since, csrf: s.csrf, adds: env.HEVY_ADDS_EXERCISES === 'yes' } : { connected: false });
     }
     if (path === '/api/logout' && req.method === 'POST') {
       if (req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);
@@ -356,6 +410,7 @@ export function createApp(deps: Deps) {
       // Whose connection was closed, and when, on the clock that also dates saves and sign-ins.
       return json({ connected: false, account, at: deps.now() }, 200, [drop(SESSION), drop(STATE)]);
     }
+    if (path === '/api/exercises' && req.method === 'POST') return own(req, env, url, ctx);
     const [, list, looking] = path.match(/^\/api\/(workouts|routines)(\/check)?$/) ?? [];
     if (req.method === 'POST' && list) {
       const o = await readOperation(req, env, url, list === 'workouts' ? 'workout' : 'routine', !!looking);
@@ -373,8 +428,9 @@ export function createApp(deps: Deps) {
     if (path === '/api/workouts') return json(await h.workouts(page));
     if (path === '/api/workouts/count') return json({ count: await h.workoutCount() });
     if (path === '/api/routines') return json(await h.routines(page));
-    const [, kind, id] = path.match(/^\/api\/(workouts|history)\/([A-Za-z0-9-]{1,64})$/) ?? [];
+    const [, kind, id] = path.match(/^\/api\/(workouts|routines|history)\/([A-Za-z0-9-]{1,64})$/) ?? [];
     if (kind === 'workouts') return json(await h.workout(id!));
+    if (kind === 'routines') return json(await h.routine(id!));
     if (kind === 'history') return json(await h.history(id!, new Date(deps.now() - HISTORY_WEEKS * 7 * 86_400_000).toISOString()));
     return json({ error: 'not_found' }, 404);
   }

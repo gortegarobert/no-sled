@@ -13,13 +13,13 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 | Sign-in | `hevy.com/oauth/authorize` with `client_id`, `redirect_uri`, `state`. Scopes are fixed in the app settings, not in the URL | authentication |
 | Token | `POST hevy.com/api/token`. Valid 3,600 s. The code works once, for 10 minutes | authentication |
 | Identity | The token response includes `user_id` and `username` whatever the scopes, so `read-profile` is not needed | authentication |
-| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. With `read-exercise`, these three are the minimum | authentication |
+| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. `modify-exercise` includes reading exercises, and it is the one that creates them. The scopes of an app cannot be changed in the portal, so the owner created it again with this one on 2 January 2027 | authentication |
 | Page size | Workouts and routines 10, exercise templates 100 | docs |
 | Limits | 1,000 requests per 5 min per IP, 1,000 workouts per 24 h and 40 routines per 5 min per account. 429 has no body and no `Retry-After` | rate-limits |
 | Number types | `reps`, `distance_meters` and `duration_seconds` are integers. `weight_kg` is a number | docs |
 | RPE | Only 6, 7, 7.5, 8, 8.5, 9, 9.5, 10. 6.5 is not accepted | docs |
 | Privacy | `is_private` defaults to **false** | docs |
-| Notes | Exercise `notes` is deprecated in favour of `pinned_notes`. We use neither | docs |
+| Notes | Exercise `notes` is deprecated in favour of `pinned_notes`. A routine is sent with `pinned_notes`, and `GET /v1/routines` is documented to return them. The notes of the routine itself are not in that answer. Read on 2 January 2027. **Not seen yet with a real account** | docs |
 | Routines | Free accounts: 4, not counting routines inside programs. Error `routine-limit-exceeded`, 403 | docs |
 | Race standards | Season 26/27 Singles, sections 4.1 and 8 | HYROX rulebook PDF |
 | Branding | The Hevy name may describe compatibility. No Hevy logo, no suggestion of endorsement | terms, 11 |
@@ -69,4 +69,43 @@ Read by `/check` in gate B with a real account: 451 exercises in 5 pages. Names 
 
 For the last two rows nothing is chosen. The athlete can pick any exercise that can store the same unit, and then the description of the workout, or the note of the routine, says what was really done and under which name it is logged. Otherwise the station is only in the description.
 
-Also seen with the real account: a description of 391 characters came back whole, and the workout was read back identical. Not reported: whether `GET /v1/workouts/count` equals the list (point 7).
+Since 2 January 2027 a **routine** is stricter: see the next two sections.
+
+## Added on 2 January 2027, from the first real routine
+
+The owner created a Full routine with a real account and a phone, and it looked as if four stations were missing. Pictures of the whole routine and of its notes settled it: Hevy kept the 15 exercises we sent, in order, and **only the sled push was missing**.
+
+| What was seen | Cause |
+| --- | --- |
+| No push, and runs 2 and 3 in a row | Hevy has no exercise called Treadmill Sled Push, so nothing is chosen. The page created the routine without it, and said so only in a closed list and in the notes, which Hevy folds after two lines |
+| SkiErg, burpees and RowErg passed unnoticed | They are there. Hevy shows them in kilometres and time, as a run: 1,000 m of SkiErg is "1", and 80 m of burpees is "0.08". The columns belong to the exercise, and the API has no field for them |
+| The cable row had no load | It was sent without one, and nothing said so |
+
+Now what will not be sent is named before saving, in the title and in the first line of the notes. Each exercise has a note with its station and its target in its own unit, a missing load is said, and the routine is read back to name anything that Hevy did not keep.
+
+## Added on 2 January 2027: the target inside each exercise
+
+What Hevy shows depends on the **type** of the exercise, and a type cannot be changed. Read in the public API reference on that day, and **not tried with a real account**:
+
+- `POST /v1/exercise_templates` creates an exercise of the athlete's own, with title, type, equipment and muscles. It needs the scope `modify-exercise`, which our app has since that day. If Hevy refuses, the athlete can create it by hand: the [help pages](https://help.hevyapp.com/hc/en-us/articles/35700328894103-How-to-Create-Custom-Exercises-in-Hevy) have "Weight & Distance" among the types, and the type cannot be changed later. That this type is `short_distance_weight` in the API is deduced, not seen.
+- It answers 200 with `id` as a number, while the ids of the list are texts. So the id is never taken from that answer: the list is read again.
+- Free accounts can have 7. Error `exceeds-custom-exercise-limit`, 403.
+- It does not say that titles are unique, so not repeating one is up to us.
+
+With the 451 exercises of the real list, this is what a Full without a sled uses:
+
+| Block | Exercise in Hevy | Type | Columns in Hevy |
+| --- | --- | --- | --- |
+| Eight runs | Running | `distance_duration` | km 1, time 5:30 (the pace of the plan) |
+| 1. SkiErg | Ski Erg | `distance_duration` | km 1, time 5:00 |
+| 2. Treadmill sled push | **Treadmill Sled Push**, added | `short_distance_weight` | kg -, metres 50 |
+| 3. Seated cable row | Seated Cable Row - V Grip (Cable) | `weight_reps` | kg of the athlete, reps 60 |
+| 4. Burpee broad jumps | **Burpee Broad Jumps (metres)**, added | `short_distance_weight` | kg -, metres 80 |
+| 5. RowErg | Rowing Machine | `distance_duration` | km 1, time 5:00 |
+| 6. Farmers carry | Farmers Walk | `short_distance_weight` | kg 24 (one hand), metres 200 |
+| 7. Sandbag lunges | Walking Lunge (Sandbag) | `short_distance_weight` | kg 20, metres 100 |
+| 8. Wall balls | Wall Ball | `weight_reps` | kg 6, reps 100 |
+
+Loads are those of Men Open. The columns are deduced from the type and from the pictures of the first routine. Hevy's own "Burpee Broad Jumps" is of distance and time, so 80 m reads "0.08 km": a routine does not use it. No type has metres without a weight, so the kg column stays empty. Metres and time together exist only in kilometres, so a short station has no time in its exercise.
+
+Thirteen exercises can be added, `src/core/own.ts`. Every other one of the 31 has its own in Hevy, with a type that can be read.

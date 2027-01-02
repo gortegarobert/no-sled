@@ -21,7 +21,7 @@ The references are a box whiteboard, a race bib, a competition clock, floor tape
 - The tagline goes on the home page, whole, next to what works today. It is not a heading for other screens and it is not shortened.
 - The story is one line: *Built by a sledless athlete.*
 - There is no logo. The name in the display type is the mark. On the home page it sits on the bib, and elsewhere in the header.
-- Inside, everything is still called no-sled: repository, Worker, address and Hevy app. Workouts saved in Hevy are still titled "No Sled", because the engine uses that title to recognise them. Where somebody will meet that name, the page says so.
+- Inside, everything is still called no-sled: repository, Worker and address. The Hevy app is called Roxcost since 2 January 2027. Workouts saved in Hevy are still titled "No Sled", because the engine uses that title to recognise them. Where somebody will meet that name, the page says so.
 - Every page carries the line about Hevy and HYROX in the footer. Their logos, colours and words are not ours to use.
 
 ## Colour

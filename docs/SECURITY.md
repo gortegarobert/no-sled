@@ -35,9 +35,9 @@ Hevy documents no idempotency key, so a request that gets no answer may or may n
 
 `POST /api/workouts/check` and `/api/routines/check` read the whole list, ten pages per request, and never write in Hevy.
 
-- **Found:** the id is in the description, even in a cut marker. Without the id, the start and every set have to be the same, and also every time in the marker of the other id, or the length if there is no marker. For a routine, only the whole id in the title, with or without other codes around it. Inside a longer code it does not count.
+- **Found:** the id is in the description, even in a cut marker. Without the id, the start and every set have to be the same, and also every time in the marker of the other id, or the length if there is no marker. For a routine, only the whole id, in the note of its last exercise or, in older ones, in the title, with or without other codes around it. Inside a longer code it does not count.
 - **Possible:** for a workout, the same start without a whole marker of another session, or a No Sled title or the same work within a day and without a marker. For a routine created since the save, a No Sled title, any shared exercise or no exercises at all. For a routine of any date, the beginning of the id, as in a cut title, or the id inside something longer. Nothing can be sent. The athlete can say "It is this one". If there are several, the one with the closest code is offered.
-- **Something else:** only if what could be read says so: the marker of another session, a routine that was there before the save, a No Sled title with another whole id, or another title with other exercises. A short code, such as `#1` or `#2027`, says nothing: the athlete may have typed it.
+- **Something else:** only if what could be read says so: the marker of another session, a routine with the whole id of another one in its notes, a routine that was there before the save, a No Sled title with another whole id, or another title with other exercises. A short code, such as `#1` or `#2027`, says nothing: the athlete may have typed it.
 - **Cannot be told:** a row without the title, the date or the exercises that would tell it apart. It proves nothing, so the check stays pending as unreadable, and the next one starts again. A possible match that comes without its title or date cannot be accepted either.
 - **Not found:** only if the search was complete, every item was something else, and it began at least 2 minutes after the request. Those 2 minutes are our margin, not a figure from Hevy.
 - **Anything else:** it stays pending.
@@ -67,10 +67,31 @@ And in this one nothing can be sent until Hevy changes what it answers: if it al
 The register compares content, and a title is how the content looks. So the fingerprint is made from a text of its own (`contentText` in `src/core/hevy.ts`) with the titles that commit `5d07e2f` wrote, whatever they look like today. Commit `f64eaa5` changed the title of routines from 4 to 10 characters of the id, and with it every fingerprint: a routine on record from before was answered with `conflict`.
 
 - Saves from `5d07e2f`, the version in production, keep their fingerprint. Two tests hold real ones, and `npm run test:worker` runs the change on real storage: it builds that version from its commit, saves with it, and starts the current one on the same files.
+- Since the audit of `a42e215` the title has no code, so that it can be read. The id is in the note of the last exercise ("Roxcost code #…"). If Hevy did not give the notes back, a routine whose answer was lost would be a doubt, and the athlete would have to say "It is this one". It never allows a copy.
 - A routine from that version has 4 characters in its title. That is not proof, so if its answer was lost the athlete has to say "It is this one".
 - Other content is still a conflict.
 - Commits between `5d07e2f` and this correction, `f64eaa5` included, were never deployed. A local register with routines saved by them gives `conflict`.
 - The notes of a routine and the description of a workout are in the fingerprint. Changing those texts needs the same care.
+
+### What the browser keeps of each account
+
+`ns_race` holds the session on screen, with its account if it has one. What has to wait for another account is in `ns_race.<account>.<id>`, one entry for each session or routine, so that none takes the place of another. `<account>` is the pseudonym of the register, not the Hevy user.
+
+- A new session has no account until somebody connects. It belongs to the first one that does.
+- Disconnect, in `/race` or in `/check`, removes from every tab what Hevy sent and the session that is already saved. The tabs do it when they are told, without waiting for an answer of the server.
+- A session that is not in Hevy stays on screen after Disconnect, as the privacy page says. If another account connects, it is put aside for its owner.
+- A routine without an answer is put aside, out of sight, and only its account can check it.
+- After a sign-in, a session with an owner is not drawn until the server says who has connected.
+
+### Exercises of the athlete's own
+
+Only with the variable `HEVY_ADDS_EXERCISES`, which says that our Hevy app has the permission. `POST /api/exercises` adds one of the exercises of `src/core/own.ts`. The browser sends only its code, never a name or a type. It asks for the same as any other write: our page, the token of the session, the confirmation and the same account.
+
+1. The whole list of Hevy is read. If one of the athlete's own has the same name and type, that one is used. A list that is not whole adds nothing.
+2. The register lets one request through. Its row has the code as its id, so there is one for each account and exercise, whatever the tab.
+3. The list is read again to take the id from there.
+
+If the answer is lost, the next try begins with the list. If it is not there, two minutes have to pass since the first request. **What is left:** if Hevy took longer than that to show in its list an exercise that it had created, a second one could be added. Nothing suggests that it does, and it has not been measured.
 
 ### What the register stores
 
@@ -78,11 +99,11 @@ One Durable Object per Hevy account. Its name is an HMAC-SHA-256 of the Hevy use
 
 | Column | Content |
 | --- | --- |
-| `kind` | Workout or routine |
-| `id` | The 10 random characters of the save. They are also in the marker or title in Hevy |
+| `kind` | Workout, routine or exercise |
+| `id` | The 10 random characters of the save. They are also in Hevy: in the marker of a workout, and in a note of a routine. For an exercise, the three letters of its code |
 | `print` | Fingerprint of the content: HMAC-SHA-256 with a key derived from `SESSION_KEY` |
 | `state` | One of the states above |
-| `hevy_id` | The whole id that Hevy gave to the workout or routine |
+| `hevy_id` | The whole id that Hevy gave to the workout or routine. For an exercise, what it answered when it was created |
 | `at`, `touched` | When it was sent, and when the row last changed |
 | `gen` | Random code of the attempt |
 | `scan` | Only during a search: when it began, page, number of pages, count, the first 13 characters of every Hevy id read, and the **whole** id of up to two possible matches. Also whether something could not be read, and the version of the rules |

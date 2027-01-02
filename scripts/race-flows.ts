@@ -119,7 +119,8 @@ export const RACE: Flow[] = [
     await p.fill('#pace-sec', '45'); assert.equal(await p.locator('#paceWhy').innerText(), ''); assert.equal(await stations(), before, 'the plan changed');
     await p.reload(); await see(p, '4:45/km is the pace you gave', '#fit'); assert.equal(await p.inputValue('#pace-sec'), '45');
     await signIn(w, 'code-a', '#routine a'); await p.click('#prepare'); await see(p, 'This is what will be created'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'The new routine is in Hevy');
-    assert.equal((await draft(p)).routine.plan.paceSPerKm, undefined); assert.doesNotMatch(JSON.stringify(w.site.mock.posts()[0]!.body), /pace|4:45/);
+    // The pace is the time that each run asks for in the routine, and in Hevy only that time is left.
+    assert.equal((await draft(p)).routine.plan.paceSPerKm, 285); const sent = w.site.mock.posts()[0]!.body; assert.equal(sent.routine.exercises[0].sets[0].duration_seconds, 143); assert.doesNotMatch(JSON.stringify(sent), /pace|4:45/);
   } },
   { name: 'race: pause, undo, a double tap, a reload and a locked phone lose nothing', async run(w) {
     await planned(w); const p = w.page, tick = (s: number) => w.ctx.clock.fastForward(s * 1000);

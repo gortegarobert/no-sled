@@ -56,6 +56,8 @@ export function stationMismatch(a: Performed | null, b: Performed | null): Misma
   if (a.level !== b.level) return 'level';
   return null;
 }
+/** Work by time that says more than the station took. Saves made before this was corrected carry the target instead. */
+const overstated = (r: SessionRecord, n: StationNo) => { const p = r.stations[n - 1]; return p?.unit === 's' && p.value > (r.splits[segIndex('station', n)] ?? 0); };
 const isMissing = (m: Mismatch | null): m is Missing => m === 'level_unknown' || m === 'load_unknown' || m === 'machine_unknown';
 
 /** How the work before a block differs. A station that neither session did has not changed. */
@@ -96,6 +98,8 @@ export interface Analysis {
   blocks: BlockResult[];
   /** Set only when every block of a complete session has a valid comparison with the same earlier session. */
   sessionDelta: number | null;
+  /** The change of Run 1, which is in no block. With the eight blocks it adds up to sessionDelta. */
+  run1Delta: number | null;
   biggestLoss: { station: StationNo; net: number; component: 'station' | 'transition' | 'nextRun'; componentS: number } | null;
 }
 
@@ -116,7 +120,7 @@ export function analyse(current: SessionRecord, history: readonly SessionRecord[
   const blocks = STATIONS.map((n): BlockResult => {
     const now = block(current, n);
     const why = (h: SessionRecord): Mismatch | null =>
-      sessionMismatch(current, h) ?? stationMismatch(current.stations[n - 1] ?? null, h.stations[n - 1] ?? null) ?? (block(h, n) ? null : 'not_performed');
+      sessionMismatch(current, h) ?? stationMismatch(current.stations[n - 1] ?? null, h.stations[n - 1] ?? null) ?? (block(h, n) ? null : 'not_performed') ?? (overstated(current, n) || overstated(h, n) ? 'work' : null);
     const empty = { station: n, block: now, reference: null, delta: null, comparable: 0, medianOf3: null, corrected: blockEdited(current, n), earlierChanged: false, earlierUnknown: false };
     const done = current.stations[n - 1];
     if (!now || !done) return { ...empty, status: 'insufficient', reason: 'not_performed' };
@@ -157,6 +161,8 @@ export function analyse(current: SessionRecord, history: readonly SessionRecord[
     ? earlier.find((h) => h.id === valid[0]!.reference!.id) : undefined;
   const worst = valid.filter((b) => b.delta!.net > 0).sort((a, b) => b.delta!.net - a.delta!.net)[0];
 
+  const whole = ref && !partial && !isPartial(ref) ? ref : null;
+
   return {
     status: valid.length ? 'valid'
       : blocks.every((b) => b.status === 'insufficient') ? 'insufficient'
@@ -165,7 +171,7 @@ export function analyse(current: SessionRecord, history: readonly SessionRecord[
       : blocks.some((b) => b.status === 'incompatible_format') ? 'incompatible_format'
       : blocks.some((b) => b.status === 'missing_data') ? 'missing_data' : 'insufficient',
     partial, corrected: current.edited.length > 0, run1S, activeS: activeS(current), blocks,
-    sessionDelta: ref && !partial && !isPartial(ref) ? activeS(current) - activeS(ref) : null,
+    sessionDelta: whole && activeS(current) - activeS(whole), run1Delta: whole && run1S! - whole.splits[0]!,
     biggestLoss: worst ? { station: worst.station, net: worst.delta!.net, ...driver(worst.delta!) } : null,
   };
 }

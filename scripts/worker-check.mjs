@@ -50,7 +50,7 @@ async function start(worker, storage, b = new Browser()) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [{ type: 'ESModule', path: 'clock.js', contents: CLOCK }, { type: 'ESModule', path: 'worker.js', contents: worker }],
     compatibilityDate: /"compatibility_date": "([\d-]+)"/.exec(readFileSync('wrangler.jsonc', 'utf8'))[1],
-    bindings: { HEVY_CLIENT_ID: b.env.HEVY_CLIENT_ID, HEVY_CLIENT_SECRET: b.env.HEVY_CLIENT_SECRET, SESSION_KEY: b.env.SESSION_KEY },
+    bindings: { HEVY_CLIENT_ID: b.env.HEVY_CLIENT_ID, HEVY_CLIENT_SECRET: b.env.HEVY_CLIENT_SECRET, SESSION_KEY: b.env.SESSION_KEY, HEVY_ADDS_EXERCISES: 'yes' },
     serviceBindings: { ASSETS: () => new MfResponse('page') },
     durableObjects: { LEDGER: { className: 'WriteLedger', useSQLite: true } },
     ...(storage ? { resourcePersistencePath: storage } : {}),
@@ -115,6 +115,14 @@ const steps = [
     assert.equal((await b.save(s, { record: r })).body.error, 'pending');
     assert.equal((await look(s, r)).state, 'saved');
     assert.equal(b.mock.posts().length, 2);
+  }],
+  ['five requests at once add one exercise of the athlete, and it stays one', async () => {
+    const s = await connect(), add = () => b.post('/api/exercises', s, { account: s.account, confirmed: true, code: 'tsp' });
+    b.mock.latency = 150;
+    const all = await Promise.all([1, 2, 3, 4, 5].map(add));
+    b.mock.latency = 0;
+    assert.ok(all.some((r) => r.res.status === 201));
+    assert.deepEqual([(await add()).body.template.id, b.mock.own.length, b.mock.added().length], ['own-1', 1, 1]);
   }],
   ['another account has its own register', async () => {
     b.jar.clear(); b.mock.used.clear();

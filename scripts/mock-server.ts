@@ -13,7 +13,7 @@ const listen = async (s: Server, port = 0) => { await new Promise<void>((done) =
 /** `realSignIn` keeps the production sign-in address. Only the test of the network guard uses it. */
 export async function startMock({ port = 0, realSignIn = false } = {}) {
   const mock = new MockHevy();
-  const site = { mock, consent: 'code-a' as 'code-a' | 'code-b' | 'decline', url: '', skip: (_ms: number) => {}, close: () => {} };
+  const site = { mock, consent: 'code-a' as 'code-a' | 'code-b' | 'decline', url: '', skip: (_ms: number) => {}, close: () => {}, withoutPermission: () => {} };
   let shift = 0;
   const now = () => Date.now() + shift;
   site.skip = (ms) => { shift += ms; };
@@ -32,7 +32,7 @@ export async function startMock({ port = 0, realSignIn = false } = {}) {
   const authorizeUrl = realSignIn ? undefined : `http://127.0.0.1:${await listen(hevy)}/oauth/authorize`;
 
   const env: Env = {
-    HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'local-mock-key-'.repeat(4),
+    HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'local-mock-key-'.repeat(4), HEVY_ADDS_EXERCISES: 'yes',
     ASSETS: { async fetch(req) {
       let p = new URL(req.url).pathname;
       if (p === '/') p = '/index.html'; else if (!/\.\w+$/.test(p)) p += '.html';
@@ -41,6 +41,8 @@ export async function startMock({ port = 0, realSignIn = false } = {}) {
     } },
     LEDGER: new LocalLedger(),
   };
+  /** With a Hevy app that cannot add exercises. */
+  site.withoutPermission = () => { delete env.HEVY_ADDS_EXERCISES; };
   const app = createApp({ fetch: mock.fetch, now, authorizeUrl });
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];

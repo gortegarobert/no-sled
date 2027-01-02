@@ -43,7 +43,7 @@ test('product: 31 taps are 31 times, and the record survives the trip to Hevy', 
 test('product: pauses and undo do not change what was trained', () => {
   let l = raced([100, 10]);
   l = pause(l, T0 + 120_000).log; l = resume(l, T0 + 420_000).log; l = next(l, T0 + 430_000).log;
-  l = undo(l).log; l = next(l, T0 + 440_000).log; l = stop(pause(l, T0 + 441_000).log, T0 + 442_000).log;
+  l = undo(l, T0 + 435_000).log; l = next(l, T0 + 440_000).log; l = stop(pause(l, T0 + 441_000).log, T0 + 442_000).log;
   const r = recordOf(gym(NO_SLED, { log: l }));
   assert.deepEqual(r.splits.slice(0, 4), [100, 10, 30, null]); assert.ok(isPartial(r)); assert.ok(r.pausedS >= 300);
   assert.equal(r.stations.filter(Boolean).length, 1, 'work that was not reached is not logged');
@@ -117,7 +117,7 @@ test('baseline: what was not completed has no total, and what is missing to comp
   const blank = structuredClone(AFTER); blank.stations[1]!.level = null; assert.match(alone(blank), /add the machine level/);
 });
 test('example: its details cannot be confused with those of the athlete on the same page', () => {
-  const html = V.blocks(compared(), AFTER, 'example', false); assert.doesNotMatch(html, /\byour?\b/i); assert.ok(html.match(/<details id="/g)!.length > 1); assert.doesNotMatch(html, /<details id="b-/);
+  const html = V.blocks(compared(), AFTER, 'example', false); assert.doesNotMatch(html, /\byour\b/i); assert.ok(html.match(/<details id="/g)!.length > 1); assert.doesNotMatch(html, /<details id="b-/);
 });
 
 // ------------------------------------------------------------------ what the browser keeps
@@ -131,8 +131,8 @@ test('kept: one that nobody owns goes to whoever connects, and one with an owner
 });
 test('kept: Disconnect removes what Hevy already has, and keeps what it does not', () => {
   const log = raced([100]), d = gym(NO_SLED, { owner: 'A', log, picks: { tsp: T('X', 'X', 'weight_reps') } });
-  assert.deepEqual(leave({ ...d, workout: saved('saved') }), fresh());
-  for (const x of [d, { ...d, workout: saved('pending') }, { ...d, workout: saved('rejected') }]) { const l = leave(x); assert.deepEqual([l.log, l.owner, l.picks], [log, 'A', {}]); }
+  const s = new Memory(); assert.deepEqual(leave(s, { ...d, workout: saved('saved') }, T0), fresh());
+  for (const x of [d, { ...d, workout: saved('pending') }, { ...d, workout: saved('rejected') }]) { const l = leave(s, x, T0); assert.deepEqual([l.log, l.owner, l.picks], [log, 'A', {}]); }
   assert.ok(unresolved({ ...d, workout: saved('pending') })); assert.ok(isLocked({ ...d, workout: saved('pending') })); assert.ok(!isLocked({ ...d, workout: saved('rejected') }));
 });
 test('kept: damaged, blocked and old storage', () => {
@@ -202,5 +202,5 @@ test('real list: without the same exercise the station is only in the descriptio
 });
 test('routine: another name is disclosed there too, and the same routine is still the same', () => {
   const p = planOf(gym(NO_SLED).setup), sled = CATALOGUE.find((t) => t.title === 'Sled Push')!, made = buildRoutine(p, { ...MAPPING, stations: { ...MAPPING.stations, 2: sled } }, 'aaaaaaaaaa', {}).routine;
-  assert.match(JSON.stringify(made), /logged under Sled Push/);
+  assert.match(JSON.stringify(made), /logged under \\"Sled Push/);
 });

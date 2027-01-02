@@ -2,7 +2,7 @@
 // had. Each test failed there, except those marked "guard", which protect what was already right.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { routineTitle } from '../src/core/hevy.ts';
+import { buildRoutine } from '../src/core/hevy.ts';
 import { buildPlan } from '../src/core/plan.ts';
 import { ALL_GEAR } from '../src/core/stations.ts';
 import { Browser } from './browser.ts';
@@ -131,7 +131,7 @@ const ROWS: Record<Kind, Record<string, (r: any) => unknown>> = {
 for (const kind of ['routine', 'workout'] as const) for (const [name, change] of Object.entries(ROWS[kind])) {
   const guard = name.startsWith('guard: ');
   test(`A1.2${guard ? ' guard:' : ''} ${kind} listed with ${name.replace('guard: ', '')}: it does not prove that it is not there`, async () => {
-    const { b, s } = await lost(kind);
+    const { b, s } = await lost(kind, (x) => { x.mock.beforeNotes = true; });
     b.mock.read = row(kind, change);
     await stillPending(b, s, kind, ['unreadable', 'possible_match']);
     await foundAgain(b, s, kind, `${kind}-1`);
@@ -167,6 +167,8 @@ test('A1.2 guard: lists that can be read, with other things in them, still allow
 });
 
 // ---------------------------------------------------------------- A1.3, other codes in the title
+/** Since audit 1 the id is in a note. Everything about titles is for the routines that were saved before. */
+const titled = (b: Browser) => { b.mock.beforeNotes = true; };
 for (const [title, want] of [
   [`No Sled Half #1 #${ID}`, 'saved'],
   ['No Sled Half #1 #k3f9', 'pending'],
@@ -182,7 +184,7 @@ for (const [title, want] of [
 ] as const) {
   const guard = title.startsWith('guard: '), t = title.replace('guard: ', '');
   test(`A1.3${guard ? ' guard:' : ''} a routine whose title is now "${t}" is ${want === 'saved' ? 'recognised' : 'a doubt'}, and is not saved twice`, async () => {
-    const { b, s } = await lost('routine');
+    const { b, s } = await lost('routine', titled);
     b.mock.routines[0].title = t;
     if (want === 'saved') return foundAgain(b, s, 'routine', 'routine-1');
     const r = await stillPending(b, s, 'routine', ['possible_match']);
@@ -191,12 +193,15 @@ for (const [title, want] of [
 }
 test('A1.3 guard: a routine with another whole code is another routine, with or without codes before it', async () => {
   for (const title of ['No Sled Half #k3f9bbbbbb', 'No Sled Half #1 #k3f9bbbbbb']) {
-    const { b, s } = await lost('routine');
+    const { b, s } = await lost('routine', titled);
     b.mock.routines[0].title = title;
     assert.equal((await look(b, s, 'routine')).state, 'not_found', title);
   }
 });
-test('A1.3 guard: new titles carry the ten characters', () => assert.equal(routineTitle(buildPlan(PLAN), ID), `No Sled Half #${ID}`));
+test('A1.3 guard: new routines carry the ten characters, in a note and not in the title', () => {
+  const { title, exercises } = buildRoutine(buildPlan(PLAN), MAPPING, ID).routine;
+  assert.doesNotMatch(title, /#/); assert.ok(exercises.at(-1)!.pinned_notes.some((n) => n.content.includes(`#${ID}.`)));
+});
 
 // ---------------------------------------------------------------- A1.3, saves from the version before
 /** What commit 5d07e2f, the version in production, stored for these same saves with this same key. */
@@ -209,6 +214,7 @@ for (const kind of ['routine', 'workout'] as const) test(`A1.3${kind === 'workou
 test('A1.3 routines saved by the version before: the same save is recognised, and other content is still a conflict', async () => {
   for (const state of ['saved', 'unknown'] as const) {
     const b = new Browser(), s = await b.connect();
+    titled(b);
     if (state === 'unknown') b.mock.fault = 'drop_after';
     await send(b, s, 'routine');
     b.mock.fault = null; b.time += 121_000;
@@ -228,7 +234,7 @@ test('A1.3 routines saved by the version before: the same save is recognised, an
   }
 });
 test('A1.3 guard: of two routines of the same plan, the one offered is the one whose code begins the same', async () => {
-  const { b, s } = await lost('routine', (x) => { x.mock.titleLimit = 18; }, { id: 'q7x2bbbbbb' });
+  const { b, s } = await lost('routine', (x) => { titled(x); x.mock.titleLimit = 18; }, { id: 'q7x2bbbbbb' });
   assert.equal((await send(b, s, 'routine')).res.status, 201);
   for (const reverse of [false, true]) {
     if (reverse) b.mock.routines.reverse();

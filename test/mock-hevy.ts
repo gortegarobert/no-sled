@@ -24,8 +24,14 @@ export class MockHevy {
   /** Milliseconds a write waits inside Hevy before it is stored. */
   latency = 0;
   routineLimit = 4;
+  /** Exercises of their own, per account. Documented: 7 in a free one, and the permission modify-exercise. */
+  own: any[] = [];
+  exerciseLimit = 7;
+  canAddExercises = true;
   descriptionLimit = Infinity;
   titleLimit = Infinity;
+  /** Routines as Roxcost saved them before 2 January 2027: the id in the title, and no notes in the exercises. */
+  beforeNotes = false;
   /** What is left of two documented windows: every request per address, and workouts per account and day. */
   quota = { address: Infinity, workouts: Infinity };
   /** Changes the answer to a read: an object is sent as JSON, a text as it is. undefined leaves it alone. */
@@ -33,8 +39,14 @@ export class MockHevy {
   /** Runs once an answer is ready and before it is delivered. Returning a promise keeps it back. */
   hold: ((c: Call) => Promise<void> | void) | null = null;
   now = () => Date.now();
+  catalogue = CATALOGUE;
   refresh = 'mock-refresh-DO-NOT-LEAK';
-  posts = () => this.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/v1/'));
+  /** Workouts and routines sent to be created. */
+  posts = () => this.calls.filter((c) => c.method === 'POST' && ['/v1/workouts', '/v1/routines'].includes(c.path));
+  /** Exercises sent to be created. */
+  added = () => this.calls.filter((c) => c.method === 'POST' && c.path === '/v1/exercise_templates').map((c) => c.body.exercise);
+  /** The account already has the two that a plan without a sled needs, from a routine before. */
+  hasOwn(user = 'user-a') { for (const title of ['Treadmill Sled Push', 'Burpee Broad Jumps (metres)']) this.own.push({ id: `own-${this.own.length + 1}`, user, title, type: 'short_distance_weight', equipment: 'other', is_custom: true }); }
 
   /** Workouts logged in Hevy itself, each one starting after `from` (epoch seconds). */
   addLater(count: number, from: number, user = 'user-a') {
@@ -83,7 +95,7 @@ export class MockHevy {
     const paged = (key: string, all: unknown[]) => reply({ page, page_count: Math.max(1, Math.ceil(all.length / size)), [key]: all.slice((page - 1) * size, page * size) });
     const mine = (x: any[]) => x.filter((w) => w.user === user).map(({ user: _, is_private: __, ...w }) => w);
     if (method === 'GET') {
-      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', CATALOGUE.map((t) => ({ ...t, equipment: 'other', is_custom: false })));
+      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', [...this.catalogue.map((t) => ({ ...t, equipment: 'other', is_custom: false })), ...mine(this.own)]);
       if (url.pathname === '/v1/workouts') return paged('workouts', mine(this.workouts).sort((a, b) => b.start_time.localeCompare(a.start_time)));
       if (url.pathname === '/v1/workouts/count') return reply({ workout_count: mine(this.workouts).length });
       if (url.pathname === '/v1/routines') return paged('routines', mine(this.routines).map(({ notes: _, ...r }) => r));
@@ -93,6 +105,16 @@ export class MockHevy {
       const r = mine(this.routines).find((x) => url.pathname === `/v1/routines/${x.id}`);
       return r ? reply({ routine: r }) : reply({ error: 'not found' }, 404);
     }
+    if (method === 'POST' && url.pathname === '/v1/exercise_templates') {
+      if (!this.canAddExercises) return reply({ error: 'insufficient_scope' }, 403);
+      if (mine(this.own).length >= this.exerciseLimit) return reply({ error: 'exceeds-custom-exercise-limit' }, 403);
+      if (this.latency) await sleep(this.latency);
+      const e = body.exercise;
+      this.own.push({ id: `own-${this.own.length + 1}`, user, title: e.title, type: e.exercise_type, equipment: e.equipment_category, primary_muscle_group: e.muscle_group, is_custom: true });
+      if (this.fault === 'drop_after') throw new TypeError('connection lost');
+      // Documented as a number, and in the list the ids are texts.
+      return reply({ id: 122 + this.own.length });
+    }
     if (method === 'POST') {
       const kind = url.pathname === '/v1/workouts' ? 'workout' : 'routine';
       const list = kind === 'workout' ? this.workouts : this.routines;
@@ -100,6 +122,10 @@ export class MockHevy {
       if (this.latency) await sleep(this.latency);
       const saved = { ...structuredClone(body[kind]), id: `${kind}-${list.length + 1}`, user, created_at: new Date(this.now()).toISOString() };
       if (saved.description) saved.description = saved.description.slice(0, this.descriptionLimit);
+      if (kind === 'routine' && this.beforeNotes) {
+        saved.title = `${saved.title.split(' · ')[0]} #${/Roxcost code #(\w{10})/.exec(JSON.stringify(saved))![1]}`;
+        for (const e of saved.exercises) delete e.pinned_notes;
+      }
       saved.title = saved.title.slice(0, this.titleLimit);
       list.push(saved);
       if (this.fault === 'drop_after') throw new TypeError('connection lost');
