@@ -79,7 +79,7 @@ The register compares content, and a title is how the content looks. So the fing
 
 - A new session has no account until somebody connects. It belongs to the first one that does.
 - Disconnect, in `/race` or in `/check`, removes from every tab what Hevy sent and the session that is already saved. The tabs do it when they are told, without waiting for an answer of the server.
-- A session that is not in Hevy stays on screen after Disconnect, as the privacy page says. If another account connects, it is put aside for its owner.
+- A session that is not in Hevy stays on screen after Disconnect, as the privacy page says. If another account connects, it is put aside for its owner. The gear, exercises, loads and pace of its plan are put aside too, out of sight, and come back with the same account.
 - A routine without an answer is put aside, out of sight, and only its account can check it.
 - After a sign-in, a session with an owner is not drawn until the server says who has connected.
 

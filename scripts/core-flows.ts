@@ -23,6 +23,7 @@ function held(w: World) {
 }
 const listed = (p: Page) => p.waitForResponse((r) => new URL(r.url()).pathname === '/api/workouts');
 /** To the plan of the routine, with the list of exercises read. */
+const prepared2 = async (w: World, who: 'code-a' | 'code-b') => { await signIn(w, who, '#routine a'); await w.page.click('#prepare'); await see(w.page, 'This is what will be created'); };
 const prepared = async (w: World) => { await signIn(w, 'code-a', '#routine a'); await w.page.click('#prepare'); await see(w.page, 'This is what will be created'); };
 
 export const CORE: Flow[] = [
@@ -184,6 +185,28 @@ export const CORE: Flow[] = [
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'We cannot tell yet if the exercise was added', '#routine'); await p.locator('#tick-routine').waitFor(); await p.click('#hevySaid summary'); await see(p, 'create: 500, application/json', '#hevySaid'); assert.doesNotMatch(await text(p, '#hevySaid'), /ana@|123456/); await clean(p, 'what Hevy answered');
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'It did not work the second time either', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /We cannot tell yet/); await see(p, 'Treadmill Sled Push', '#byHand'); await see(p, 'Save incomplete routine', '#saveRoutine'); assert.equal(m.routines.length, 0);
     await p.reload(); await p.click('#prepare'); await p.locator('#byHand').waitFor(); m.createFails = null; m.hasOwn(); await p.click('#rereadExercises'); await see(p, '16 exercises, in this order', '#routine'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
+  } },
+  { name: 'core choices: a session that does not know the gear says so before saving, exercise by exercise', async run(w) {
+    // The real case of 2 January 2027: the plan had a sled treadmill, a sandbag and 45 kg, and was saved from a session without them.
+    const p = w.page, m = w.site.mock; m.catalogue = [...m.catalogue, { id: 'MOCK-GOB', title: 'Goblet Squat', type: 'weight_reps' }, { id: 'MOCK-DWL', title: 'Walking Lunge (Dumbbell)', type: 'short_distance_weight' }];
+    await p.goto(`${w.site.url}/race`); await p.selectOption('#division', 'MO'); await p.check('#format-F'); await prepared(w);
+    await see(p, /This browser does not know your gear, so this plan is for a usual gym: SkiErg/, '#routine');
+    await see(p, /Goblet Squat, station 2\s*In place of Sled Push\. Roxcost chose it, from the gear of this plan\. No load set\./, '#toCheck'); await see(p, /Seated Cable Row, station 3\s*In place of Sled Pull\..*No load set\./, '#toCheck'); await see(p, /Dumbbell Walking Lunges, station 7\s*In place of Sandbag Lunges\..*No load set\./, '#toCheck'); assert.equal(await p.locator('#toCheck li').count(), 3);
+    await see(p, /in my Hevy account, for a usual gym\. I have read what to check before saving/, '#routine'); await clean(p, 'what to check before saving');
+    await p.check('#tick-routine'); await p.click('#toCheck [data-code="cbr"]'); assert.equal(await p.evaluate(() => document.activeElement!.id), 'cbr-load'); await p.fill('#cbr-load', '45');
+    await see(p, '60 reps at 45 kg', '#routine'); assert.equal(await p.isChecked('#tick-routine'), false, 'the tick was for another content'); await see(p, /Seated Cable Row, station 3\s*In place of Sled Pull\. Roxcost chose it, from the gear of this plan\.\s*Dumbbell/, '#toCheck');
+    await p.fill('#pace-min', '5'); await p.fill('#pace-sec', '00'); await see(p, /Run 1\s*1,000 m in about 5:00/, '#routine'); await p.fill('#pace-min', ''); await p.fill('#pace-sec', ''); await p.fill('#cbr-load', 'x'); await see(p, 'load in kg: a number from', '#routine'); await p.fill('#cbr-load', '45');
+    await p.check('#gear-sledTreadmill'); await p.check('#gear-sandbag'); assert.doesNotMatch(await text(p, '#routine'), /usual gym|Goblet|Dumbbell Walking/); await see(p, /Treadmill Sled Push, station 2\s*50 m/, '#routine'); await see(p, /Sandbag Lunges, station 7\s*100 m at 20 kg/, '#routine');
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order, with the same distance, time, reps and load in each one');
+    const set = (i: number) => { const s = m.routines[0].exercises[i].sets[0]; return [s.distance_meters, s.duration_seconds, s.reps, s.weight_kg]; }; assert.deepEqual([set(0), set(1), set(3), set(5), set(13)], [[1000, 330, null, null], [1000, 300, null, null], [50, null, null, null], [null, null, 60, 45], [100, null, null, 20]]);
+  } },
+  { name: 'core choices: the usual gear can be confirmed as it is', async run(w) {
+    const p = w.page; await p.goto(`${w.site.url}/race`); await prepared(w); await p.click('#gearIsMine'); assert.doesNotMatch(await text(p, '#routine'), /usual gym/); await p.reload(); await p.click('#prepare'); await see(p, 'Check before you save'); assert.doesNotMatch(await text(p, '#routine'), /usual gym/);
+  } },
+  { name: 'core choices: gear, exercises and loads come back with the account after Disconnect, and no other account sees them', async run(w) {
+    await planned(w); const p = w.page; await p.check('#format-F'); await p.locator('#d-4 summary').click(); await p.selectOption('#swap-4', 'brp'); await prepared(w); const before = await text(p, '#routine'); assert.match(before, /60 reps at 45 kg/); assert.match(before, /Burpees on the Spot, station 4 In place of Burpee Broad Jumps\. You chose it\./);
+    await logout(p); assert.equal(await p.isChecked('#gear-sledTreadmill'), false, 'in sight after Disconnect'); await prepared2(w, 'code-b'); await see(p, 'This browser does not know your gear', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /45 kg|Sandbag Lunges, station|Treadmill Sled/); await logout(p);
+    await prepared(w); assert.equal(await text(p, '#routine'), before);
   } },
   { name: 'core routine: a station with nothing to do for this gear is said too', async run(w) {
     await planned(w); const p = w.page; for (const g of ['kettlebells', 'cable']) await p.uncheck(`#gear-${g}`); await prepared(w); await see(p, /Not in the routine: station 3, Sled Pull/, '#routine'); await see(p, /Create it without .*station 3, Sled Pull/, '#routine');

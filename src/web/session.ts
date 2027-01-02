@@ -3,7 +3,7 @@
 import { MACHINE_PATTERN, cleanMachine, newSessionId, validateRecord } from '../core/marker.ts';
 import { clock, type Mapping, type Template } from '../core/hevy.ts';
 import { DEFAULT_PACE_S_PER_KM, PACE_LIMITS, buildPlan, type Plan, type PlanInput, type RunMode } from '../core/plan.ts';
-import type { Division, Format, Minutes, StationNo } from '../core/rules.ts';
+import { STATION_NAME, type Division, type Format, type Minutes, type StationNo } from '../core/rules.ts';
 import type { SaveState } from '../core/save.ts';
 import { SEGMENTS, correctSplit, segIndex, type Performed, type SessionRecord } from '../core/segments.ts';
 import { canUse, optionByCode, type Gear, type StationOption } from '../core/stations.ts';
@@ -23,6 +23,8 @@ export interface Draft {
   /** The Hevy account it belongs to, as a tag. null until one is connected. */
   owner: string | null;
   setup: Setup;
+  /** The gear is the athlete's word. false: it is the usual gym that a new session begins with, and nobody has said that it is theirs. */
+  chose: boolean;
   /** Apart from the setup, because no workout depends on it. The times of a routine do. */
   pace: Pace;
   /** By code of exercise, so that a swap never carries the load of another exercise. */
@@ -42,12 +44,12 @@ export interface Draft {
 /** A gym without a sled, to be corrected by the athlete. */
 const USUAL: Gear[] = ['skierg', 'rowerg', 'wallball', 'space', 'treadmill', 'kettlebells', 'dumbbells', 'cable'];
 export const fresh = (setup?: Setup, fields: Draft['fields'] = {}): Draft => ({
-  v: 1, at: 0, owner: null, setup: setup ?? { division: 'WO', format: 'H', minutes: 60, runMode: 'treadmill', gear: USUAL, swaps: {} },
+  v: 1, at: 0, owner: null, setup: setup ?? { division: 'WO', format: 'H', minutes: 60, runMode: 'treadmill', gear: USUAL, swaps: {} }, chose: false,
   pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, routinePicks: {}, doubts: 0, workout: null, routine: null,
 });
 /** The same plan again. What was done, its times and its saves stay with the session before. */
 export const again = (d: Draft): Draft => ({
-  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, pace: d.pace, picks: d.picks, routinePicks: d.routinePicks, routine: waits(d.routine?.state) ? d.routine : null,
+  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, chose: d.chose, pace: d.pace, picks: d.picks, routinePicks: d.routinePicks, routine: waits(d.routine?.state) ? d.routine : null,
 });
 
 export const waits = (s: SaveState | undefined) => s?.s === 'sending' || s?.s === 'pending';
@@ -120,6 +122,20 @@ export function recordOf(d: Draft): SessionRecord {
   for (const [i, seconds] of Object.entries(d.edits)) if (r.splits[Number(i)] != null) r = correctSplit(r, Number(i), seconds);
   return validateRecord(r);
 }
+export interface ToCheck { station: StationNo; name: string; why: string[]; /** Code of the exercise whose load is missing. */ load: string | null }
+/** What a routine would have without the athlete having said it: each exercise in place of another, and each load left blank. */
+export function toCheck(d: Draft, plan: Plan): ToCheck[] {
+  const loads = loadsOf(d, plan);
+  return plan.stations.flatMap((s) => {
+    if (!s.option) return [];
+    const o = s.option, blank = loads[s.station] === null;
+    const why = [
+      ...(o.basis === 'race' ? [] : [`In place of ${STATION_NAME[s.station]}. ${d.setup.swaps[s.station] === o.code ? 'You chose it.' : 'Roxcost chose it, from the gear of this plan.'}`]),
+      ...(blank ? ['No load set.'] : []),
+    ];
+    return why.length ? [{ station: s.station, name: o.name, why, load: blank ? o.code : null }] : [];
+  });
+}
 /** Loads for a routine. null is a load that the athlete left blank, and it stays blank. A level is never sent as a load. */
 export function loadsOf(d: Draft, plan: Plan): Partial<Record<StationNo, number | null>> {
   const out: Partial<Record<StationNo, number | null>> = {};
@@ -138,6 +154,8 @@ export function parse(raw: string | null): Draft | null {
     if (d.log && !log) return null;
     const x = { ...fresh(), ...d, log };
     if (typeof x.pace?.min !== 'string' || typeof x.pace.sec !== 'string') x.pace = fresh().pace;
+    // Sessions from before did not say it. Any other gear than the usual one was chosen.
+    if (typeof d.chose !== 'boolean') x.chose = [...x.setup.gear].sort().join() !== [...USUAL].sort().join();
     planOf(x.setup);
     return x;
   } catch { return null; }
@@ -146,6 +164,8 @@ export const read = (s: Storage): Draft | null => { try { return parse(s.getItem
 /** false when the browser did not store it. */
 export function write(s: Storage, d: Draft): boolean { try { s.setItem(KEY, JSON.stringify(d)); return true; } catch { return false; } }
 
+/** The entry of a plan that was put aside. No session and no routine can have it as its id. */
+const PLAN = 'plan';
 /** A session that has started and is not known to be in Hevy. */
 const trained = (d: Draft) => !!d.log?.ev.length && d.workout?.state.s !== 'saved';
 /**
@@ -157,6 +177,8 @@ function putAside(s: Storage, d: Draft, now: number): void {
   const put = (id: string, x: Draft) => s.setItem(`${ASIDE}${d.owner}.${id}`, JSON.stringify({ ...x, at: now }));
   if (waits(d.routine?.state)) put(d.routine!.id, { ...fresh(), owner: d.owner, routine: d.routine });
   if (trained(d)) put(d.log!.id, { ...d, routine: null });
+  // The gear, the exercises and the loads that were chosen come back with the account, and not what was done.
+  if (d.chose) put(PLAN, { ...again(d), picks: {}, routinePicks: {}, routine: null });
 }
 /**
  * An account has connected. What belongs to another one is put aside, unseen, until its own account
@@ -169,6 +191,7 @@ export function claim(s: Storage, d: Draft, account: string, now: number): Draft
     const keys = Array.from({ length: s.length }, (_, i) => s.key(i)!).filter((k) => k === ASIDE + account || k.startsWith(`${ASIDE}${account}.`));
     const back = keys.map((k) => ({ k, d: parse(s.getItem(k)) })).sort((a, b) => (b.d?.at ?? 0) - (a.d?.at ?? 0));
     for (const { k, d: x } of back) {
+      if (k === `${ASIDE}${account}.${PLAN}`) continue;
       const session = !!x && trained(x), routine = !!x && waits(x.routine?.state);
       // What does not fit now waits for the next time: a session on screen is never replaced.
       if ((session && mine.log?.ev.length) || (routine && waits(mine.routine?.state))) continue;
@@ -176,6 +199,10 @@ export function claim(s: Storage, d: Draft, account: string, now: number): Draft
       if (routine) mine = { ...mine, routine: x.routine };
       s.removeItem(k);
     }
+    // A plan that is already chosen on screen is newer. One that is being done does not change.
+    const k = `${ASIDE}${account}.${PLAN}`, plan = parse(s.getItem(k));
+    if (plan && !mine.chose && !mine.log) mine = { ...mine, setup: plan.setup, chose: plan.chose, pace: plan.pace, fields: plan.fields };
+    if (!mine.log) s.removeItem(k);
   } catch { /* storage is blocked: there is nothing aside */ }
   return mine;
 }

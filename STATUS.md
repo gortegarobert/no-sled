@@ -105,6 +105,17 @@ On `715b275` the owner saw twice that we could not tell if the exercise had been
 | Why the tests passed | The simulated Hevy copied the reference |
 | Now | An answer of success counts as created, and the exercise is used by its id. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
 
+## What the athlete chose, and what was assumed
+
+The owner found a real routine that was not the one expected: Goblet Squat and Dumbbell Walking Lunges, and the cable row without its load. It was read on its public page, where Hevy has the metres, seconds, repetitions and kilos of the 16 sets in their own fields.
+
+| | |
+| --- | --- |
+| Cause | The plan lives in one browser, and Disconnect deleted it. A new session starts from a usual gym, without a sled treadmill or a sandbag, and nothing said so. Those three stations are exactly what that gym gives |
+| Found on the way | A load or a pace typed with the routine already prepared was saved without being in sight |
+| Now | The gear, the exercises, the loads and the pace come back with the same account in the same browser. A plan whose gear nobody confirmed says so. Every exercise in place of another and every blank load is named before saving. The preview follows what is typed |
+| Not solved | Another browser does not have the plan. It says so, and the athlete fills it in |
+
 ## The target inside each exercise
 
 Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is an exercise of the athlete's own, one for each account: created by Roxcost after the athlete confirms it, or by hand if Hevy refuses. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**

@@ -15,7 +15,7 @@ import { activeS, elapsedS, type SessionRecord } from '../src/core/segments.ts';
 import { ALL_GEAR, OPTIONS, type Gear } from '../src/core/stations.ts';
 import { MIN_TAP_GAP_MS, newLog, next, parseLog, pause, readClock, resume, start, stop, toSplits, undo, type RaceLog, type Result } from '../src/core/timer.ts';
 import { AFTER, BEFORE, compared } from '../src/web/example.ts';
-import { again, claim, fresh, leave, loadsOf, planOf, recordOf, release, type Draft } from '../src/web/session.ts';
+import { again, claim, fresh, leave, loadsOf, parse, planOf, recordOf, release, toCheck, type Draft } from '../src/web/session.ts';
 import * as V from '../src/web/views.ts';
 import { Browser } from './browser.ts';
 import { MAPPING, session } from './helpers.ts';
@@ -184,6 +184,25 @@ test('core own: a routine from before has no times and keeps its fingerprint, an
   const p = buildPlan({ division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill' }), before = buildRoutine(p, MAPPING, 'aaaaaaaaaa').routine.exercises, now = buildRoutine(p, MAPPING, 'aaaaaaaaaa', {}, true).routine.exercises;
   assert.ok(before.every((e) => e.sets[0]!.duration_seconds === null)); assert.notEqual(routineContent(p, MAPPING), routineContent(p, MAPPING, {}, true));
   assert.deepEqual(verifyRoutine(p, MAPPING, {}, { exercises: now as unknown as SavedExercise[] }, true).changed, []); assert.equal(verifyRoutine(p, MAPPING, {}, { exercises: before as unknown as SavedExercise[] }, true).changed.length, 11);
+});
+
+// ---------------------------------------------------------------- what the athlete chose
+test('core choices: the plan is put aside with its account and comes back, unless there is a newer one or a session on screen', () => {
+  const s = new Memory(), setup = { ...fresh().setup, division: 'MO', gear: ['sledTreadmill', 'sandbag', 'cable'], swaps: { 4: 'brp' } } as Draft['setup'], mine: Draft = { ...fresh(setup, { cbr: { load: '45', machine: 'gym', value: '50', rpe: '8' } }), chose: true, owner: 'A', pace: { min: '5', sec: '10' } };
+  const left = leave(s, mine, T0); assert.deepEqual(left, fresh()); assert.deepEqual([claim(s, left, 'B', T0).setup, s.length], [fresh().setup, 1]);
+  const raced1 = claim(s, { ...left, log: raced([100]) }, 'A', T0); assert.deepEqual([raced1.setup, s.length], [fresh().setup, 1], 'a session that is being done does not change');
+  const back = claim(s, left, 'A', T0); assert.deepEqual([back.setup, back.chose, back.pace, back.fields, s.length], [setup, true, mine.pace, { cbr: { load: '45', machine: 'gym' } }, 0]);
+  leave(s, mine, T0); const other = { ...left, chose: true }; assert.deepEqual([claim(s, other, 'A', T0).setup, s.length], [fresh().setup, 0], 'the newer one is on screen'); leave(s, left, T0); assert.equal(s.length, 0);
+  const old = (gear: string[]) => { const { chose: _, ...d } = { ...fresh({ ...fresh().setup, gear } as Draft['setup']), at: T0 }; return parse(JSON.stringify(d))!.chose; }; assert.deepEqual([old([...fresh().setup.gear].reverse()), old(['cable'])], [false, true]);
+});
+test('core choices: each exercise in place of another and each blank load is named, and nothing else', () => {
+  const d = { ...fresh({ ...fresh().setup, division: 'MO', format: 'F' }) }, of = (x: Draft) => toCheck(x, planOf(x.setup)).map((c) => [c.station, c.name, c.load, /You chose/.test(c.why.join())]);
+  assert.deepEqual(of(d), [[2, 'Goblet Squat', 'gsq', false], [3, 'Seated Cable Row', 'cbr', false], [7, 'Dumbbell Walking Lunges', 'dwl', false]]);
+  assert.deepEqual(of({ ...d, setup: { ...d.setup, gear: [...d.setup.gear, 'sledTreadmill', 'sandbag'], swaps: { 3: 'dbr' } }, fields: { dbr: { load: '20' }, sbl: { load: '' } } }), [[2, 'Treadmill Sled Push', null, false], [3, 'Dumbbell Row', null, true], [7, 'Sandbag Lunges', 'sbl', false]]);
+});
+test('core choices: what is read back is compared field by field', () => {
+  const plan = planOf({ ...fresh().setup, division: 'MO', format: 'F', gear: NO_SLED as any }), sent = buildRoutine(plan, MAPPING, 'routinea01', { 3: 45 }, true).routine.exercises, check = (i: number, change: object) => verifyRoutine(plan, MAPPING, { 3: 45 }, { exercises: sent.map((e, j) => (j === i ? { ...e, sets: [{ ...e.sets[0], ...change }] } : e)) as any }, true).changed;
+  assert.deepEqual(check(0, {}), []); for (const [i, change] of [[0, { distance_meters: 999 }], [0, { duration_seconds: null }], [5, { reps: 59 }], [5, { weight_kg: null }]] as const) assert.equal(check(i, change).length, 1, JSON.stringify(change));
 });
 
 // ---------------------------------------------------------------- exercises of the athlete's own
