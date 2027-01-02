@@ -7,6 +7,7 @@ import { activeS, type SessionRecord } from '../src/core/segments.ts';
 import { buildWorkout } from '../src/core/hevy.ts';
 import { readWorkout } from '../src/core/hevy.ts';
 import { MAPPING } from '../test/helpers.ts';
+import { clean } from './design-flows.ts';
 import { button, stored, type Flow, type World } from './flow.ts';
 
 const HOUR = 3_600_000;
@@ -75,6 +76,13 @@ export const RACE: Flow[] = [
     assert.equal(await p.locator('#tsp-level').count(), 0, 'the level of another exercise');
     await p.reload(); await see(p, 'Goblet Squat', '#thePlan');
     await p.uncheck('#gear-kettlebells'); await see(p, 'Treadmill Sled Push', '#thePlan');
+  } },
+  { name: 'design: the plan, the race, the result and the history fit too, also with a wide face', async run(w) {
+    const p = w.page, both = async (where: string) => { await clean(p, where); await p.evaluate(() => document.body.style.setProperty('font-family', 'Verdana')); await clean(p, `${where}, wide`); await p.evaluate(() => document.body.style.removeProperty('font-family')); };
+    earlier(w); await planned(w); await both('plan'); await p.check('#minutes-30'); await both('plan that does not fit'); await p.check('#minutes-60');
+    await p.click('#start'); await run(w, AFTER.splits.slice(0, 6)); await both('race'); await p.click('#pause'); await p.click('#end'); await both('ending'); await p.click('#keep'); await p.click('#next');
+    await run(w, AFTER.splits.slice(6)); await see(p, 'Your result', 'h1'); await signIn(w); await see(p, 'Your biggest loss', '#cost'); await see(p, 'This is what will be saved'); await p.locator('#picks summary').click(); await p.locator('#w-2 summary').click(); await both('result');
+    await p.click('#toHistory'); await see(p, 'Nothing equal before it'); await both('history');
   } },
   { name: 'race: 31 segments, and the times are those of the taps', async run(w) {
     await raced(w);

@@ -147,7 +147,7 @@ form:has(+ .preview:not([hidden])) [type=submit],form:has(~ .save>p:not(.row)) [
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 var(--s4);background:var(--mat);padding:var(--s3);font:15px/1.5 var(--mono)}
 summary{cursor:pointer;min-height:var(--tap);padding:var(--s3) 0;font-weight:600}
 .list{list-style:none;padding:0}.list li{display:flex;justify-content:space-between;gap:var(--s3);border-bottom:1px solid var(--line);padding:var(--s2) 0;margin:0}
-.list b{min-width:0;overflow-wrap:anywhere}.list span{color:var(--dim);text-align:right;flex:none}
+.list span{color:var(--dim);text-align:right;overflow-wrap:anywhere;min-width:0}.list .num{flex:none}
 .report{--fill:transparent;--fill-edge:var(--edge);--on-fill:var(--bone)}
 
 /* ------------------------------------------------------------------ lanes 01 to 08 */

@@ -33,7 +33,7 @@ const measure = (p: Page) => inPage(p, () => {
   if (document.documentElement.scrollWidth > innerWidth) wrong.push(`sideways scroll: ${document.documentElement.scrollWidth}`);
   return wrong;
 });
-const clean = async (p: Page, where: string) => { const wrong = await measure(p); assert.ok(!wrong.length, `${where}: ${wrong.join('; ')}`); };
+export const clean = async (p: Page, where: string) => { const wrong = await measure(p); assert.ok(!wrong.length, `${where}: ${wrong.join('; ')}`); };
 /** What the page says is next: the step with "Now", the step filled in the strip, and the filled buttons. */
 const now = (p: Page) => inPage(p, () => {
   const volt = 'rgb(201, 255, 31)', amber = 'rgb(255, 178, 36)';
@@ -70,6 +70,7 @@ export const DESIGN: Flow[] = [
     await w.page.goto(`${w.site.url}/check`);
     await connect(w); await catalogue(w.page); await history(w.page); await w.page.click('#matches summary'); await fill(w.page); await preview(w.page);
     await clean(w.page, 'with a preview open');
+    await w.page.evaluate(() => document.body.style.setProperty('font-family', 'Verdana')); await clean(w.page, 'with a preview open and a wide face');
   } },
   { name: 'design: whatever has the keyboard is marked and not covered by the bars', async run(w) {
     await w.page.emulateMedia({ reducedMotion: 'reduce' });
