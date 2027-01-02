@@ -191,7 +191,7 @@ test('core choices: the plan is put aside with its account and comes back, unles
   const s = new Memory(), setup = { ...fresh().setup, division: 'MO', gear: ['sledTreadmill', 'sandbag', 'cable'], swaps: { 4: 'brp' } } as Draft['setup'], mine: Draft = { ...fresh(setup, { cbr: { load: '45', machine: 'gym', value: '50', rpe: '8' } }), chose: true, owner: 'A', pace: { min: '5', sec: '10' } };
   const left = leave(s, mine, T0); assert.deepEqual(left, fresh()); assert.deepEqual([claim(s, left, 'B', T0).setup, s.length], [fresh().setup, 1]);
   const raced1 = claim(s, { ...left, log: raced([100]) }, 'A', T0); assert.deepEqual([raced1.setup, s.length], [fresh().setup, 1], 'a session that is being done does not change');
-  const back = claim(s, left, 'A', T0); assert.deepEqual([back.setup, back.chose, back.pace, back.fields, s.length], [setup, true, mine.pace, { cbr: { load: '45', machine: 'gym' } }, 0]);
+  const back = claim(s, left, 'A', T0); assert.deepEqual([back.setup, back.chose, back.pace, back.fields, s.length], [setup, true, mine.pace, { cbr: { load: '45' } }, 0], 'the name of a machine and what was done are not kept');
   leave(s, mine, T0); const other = { ...left, chose: true }; assert.deepEqual([claim(s, other, 'A', T0).setup, s.length], [fresh().setup, 0], 'the newer one is on screen'); leave(s, left, T0); assert.equal(s.length, 0);
   const old = (gear: string[]) => { const { chose: _, ...d } = { ...fresh({ ...fresh().setup, gear } as Draft['setup']), at: T0 }; return parse(JSON.stringify(d))!.chose; }; assert.deepEqual([old([...fresh().setup.gear].reverse()), old(['cable'])], [false, true]);
 });

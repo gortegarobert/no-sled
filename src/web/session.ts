@@ -177,8 +177,8 @@ function putAside(s: Storage, d: Draft, now: number): void {
   const put = (id: string, x: Draft) => s.setItem(`${ASIDE}${d.owner}.${id}`, JSON.stringify({ ...x, at: now }));
   if (waits(d.routine?.state)) put(d.routine!.id, { ...fresh(), owner: d.owner, routine: d.routine });
   if (trained(d)) put(d.log!.id, { ...d, routine: null });
-  // The gear, the exercises and the loads that were chosen come back with the account, and not what was done.
-  if (d.chose) put(PLAN, { ...again(d), picks: {}, routinePicks: {}, routine: null });
+  // The gear, the exercises, the loads and the pace come back with the account. Nothing of what was done, and no name of a machine.
+  if (d.chose) put(PLAN, { ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).flatMap(([code, { load }]) => (load === undefined ? [] : [[code, { load }]])))), owner: d.owner, chose: true, pace: d.pace });
 }
 /**
  * An account has connected. What belongs to another one is put aside, unseen, until its own account
