@@ -33,4 +33,6 @@ jobs:
       - run: npm run test:worker
       - run: npm run test:browser
         env: { CHANNEL: '${{ matrix.channel }}' }
+      # The same deliberate bugs with the same Node tests on both systems: once is enough.
       - run: npm run test:mutants
+        if: matrix.os == 'ubuntu-latest'
