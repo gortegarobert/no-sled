@@ -2,7 +2,13 @@
 # Cloudflare deploys `main` on its own, without waiting for this. Only a rule on `main` that requires
 # both jobs before merging makes it count: the steps are in STATUS.md.
 name: checks
-on: { push: {}, pull_request: {}, workflow_dispatch: {} }
+# Once per commit: a branch is checked through its pull request, and `main` after each merge.
+on: { push: { branches: [main] }, pull_request: {}, workflow_dispatch: {} }
+# A new commit in a pull request cancels the run of the one before. Runs on `main` never cancel each
+# other: every commit there is deployed, so every one is checked to the end.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 permissions: { contents: read }
 jobs:
   checks:
