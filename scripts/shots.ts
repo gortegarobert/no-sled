@@ -71,4 +71,10 @@ const n = await open(sharp, width), v = n.page;
 const asOne = async (name: string) => { await v.setViewportSize({ width, height: await v.evaluate(() => document.documentElement.scrollHeight) }); await v.locator('#routine').screenshot({ path: `${folder}/${name}.png` }); await v.setViewportSize({ width, height: 844 }); };
 await planned(n); await v.check('#format-F'); await v.check('#minutes-90'); await signIn(n, 'code-a', '#routine a'); await v.click('#prepare'); await see(v, 'are added to your own list'); await asOne('29-routine-exercises-to-add');
 await v.check('#tick-routine'); await v.click('#saveRoutine'); await see(v, 'all 16 exercises are there, in order'); await asOne('30-routine-with-exercises-added');
-await n.close(); await browser.close();
+await n.close();
+
+// A session that does not know the gear: what it assumes, and each exercise and load to check.
+const g = await open(sharp, width), h = g.page; g.site.mock.catalogue = [...g.site.mock.catalogue, { id: 'MOCK-GOB', title: 'Goblet Squat', type: 'weight_reps' }, { id: 'MOCK-DWL', title: 'Walking Lunge (Dumbbell)', type: 'short_distance_weight' }];
+await h.goto(`${g.site.url}/race`); await h.selectOption('#division', 'MO'); await h.check('#format-F'); await signIn(g, 'code-a', '#routine a'); await h.click('#prepare'); await see(h, 'Check before you save');
+await h.setViewportSize({ width, height: await h.evaluate(() => document.documentElement.scrollHeight) }); await h.locator('#routine').screenshot({ path: `${folder}/31-routine-gear-not-known.png` });
+await g.close(); await browser.close();

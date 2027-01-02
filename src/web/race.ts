@@ -15,7 +15,7 @@ import { newLog, next, pause, readClock, resume, start, stop, toSplits, undo, ty
 import { AFTER as EXAMPLE, compared } from './example.ts';
 import { leave as leaveCheck, load as loadCheck, save as saveCheck } from './keep.ts';
 import { safe } from './parts.ts';
-import { again, canStart, claim, fresh, isLocked, isOurKey, leave, loadsOf, newId, paceOf, performed, planOf, read, recordOf, release, segmentName, stageOf, sweep, waits, write, type Draft, type Fields, type Pace } from './session.ts';
+import { again, canStart, claim, fresh, isLocked, isOurKey, leave, loadsOf, newId, paceOf, performed, planOf, read, recordOf, release, segmentName, stageOf, sweep, toCheck, waits, write, type Draft, type Fields, type Pace } from './session.ts';
 import * as V from './views.ts';
 import { OWN_WORDS, READING, WORDS, unsettled, unverified } from './words.ts';
 
@@ -179,8 +179,10 @@ let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: s
 const refused = () => (adding.s === 'failed' ? adding.refused : null);
 const canAdd = () => !!me.adds && !refused() && draft.doubts < 2;
 /** What Hevy answered when an exercise was added: only shapes. It is what we need to know if something fails. */
+declare const VERSION: string;
+const version = typeof VERSION === 'string' ? VERSION : 'not built';
 let hevySaid: string[] = [];
-const saidBox = () => (hevySaid.length ? `<details id="hevySaid"><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
+const saidBox = () => (hevySaid.length ? `<details id="hevySaid" open><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
 /**
  * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
  * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
@@ -241,7 +243,7 @@ ${choices('minutes', 'Time you have', MINUTES, s.minutes, (m) => `${m} min`)}
 <label>Where you run<select id="runMode">${RUN_MODES.map((m) => `<option value="${m}"${m === s.runMode ? ' selected' : ''}>${{ treadmill: 'Treadmill', outdoor: 'Outdoor', track: 'Track' }[m]}</option>`).join('')}</select></label></section>
 <section><h2>Your gym</h2><p>Untick what it does not have.</p>${gearList('Race equipment', RACE_GEAR)}${gearList('Other equipment', AUX_GEAR)}</section>
 <section id="thePlan"><h2>Your plan</h2><div id="fit" role="status">${V.fit(p)}</div>${V.paceField(draft.pace)}${V.plannedAll(p, draft.fields)}<p class="small">Substitutes have targets of their own. They are starting points, not conversions of the race.</p></section>
-<section id="routine"><h2>Keep it as a routine</h2>${routineBox()}</section>
+<section id="routine"><h2>Keep it as a routine</h2><div id="routineBox">${routineBox()}</div></section>
 <div class="actionbar"><p id="startWhy" class="small" hidden></p><button id="start" data-do="start"${canStart(p) ? '' : ' disabled'}>${startWord(p)}</button></div>`;
 }
 function routineBox(): string {
@@ -273,10 +275,13 @@ function routineAsk(): string {
     + (none.length ? notice(`Not in the routine: ${inWords(none)}. There is no exercise for it with your gear.`, 'warn') : '');
   if (!made.ok) return `${warning}${rest}${notice(made.why, 'warn')}`;
   const { steps, routine } = made.ok;
+  const check = attempt(() => toCheck(draft, estimated())).ok ?? [], whose = draft.chose ? '' : `${notice(`This browser does not know your gear, so this plan is for a usual gym: ${draft.setup.gear.map((g) => GEAR_LABEL[g]).join(', ')}. Correct it under "Your gym", or say that it is yours.`, 'warn')}<button class="quiet" id="gearIsMine" data-do="gearIsMine">This is my gear</button>`;
+  const look = check.length ? `<div id="toCheck"><h3>Check before you save</h3>${V.list(check.map((c) => [`${c.name}, station ${c.station}`, c.why.join(' ')]), false)}${check.filter((c) => c.load).map((c) => `<button class="quiet" data-do="setLoad" data-station="${c.station}" data-code="${c.load}">Set the load of ${safe(c.name)}</button>`).join('')}</div>` : '';
+  const seen = `${draft.chose ? '' : ', for a usual gym'}${check.length ? '. I have read what to check before saving' : ''}`;
   const first = fresh.length ? `<p>${safe(`First, ${fresh.length === 1 ? 'an exercise is' : `${fresh.length} exercises are`} added to your own list in Hevy: ${fresh.join(', ')}. Only once: your next routines use the same. Free accounts can have 7 of their own.`)}</p>` : '';
-  return `${warning}${rest}<h3>This is what will be created</h3>${first}<p class="small">“${safe(routine.title)}”. ${steps.length} exercises, in this order:</p>${V.list(steps.map((s) => [s.name, s.target]), false)}
+  return `${whose}${look}${warning}${rest}<h3>This is what will be created</h3>${first}<p class="small">“${safe(routine.title)}”. ${steps.length} exercises, in this order:</p>${V.list(steps.map((s) => [s.name, s.target]), false)}
 <details id="routineNotes"><summary>The notes of the routine</summary><pre>${safe(routine.notes)}</pre></details>
-${tick('routine', gaps.length ? `Create it without ${inWords(gaps)}. I know that it is incomplete` : `Create this new routine${fresh.length ? `, and ${fresh.length === 1 ? 'the exercise' : 'the exercises'} that it needs,` : ''} in my Hevy account`)}<button class="quiet" id="saveRoutine" data-do="saveRoutine" disabled>${gaps.length ? 'Save incomplete routine' : 'Save new routine'}</button>`;
+${tick('routine', gaps.length ? `Create it without ${inWords(gaps)}. I know that it is incomplete${seen}` : `Create this new routine${fresh.length ? `, and ${fresh.length === 1 ? 'the exercise' : 'the exercises'} that it needs,` : ''} in my Hevy account${seen}`)}<button class="quiet" id="saveRoutine" data-do="saveRoutine" disabled>${gaps.length ? 'Save incomplete routine' : 'Save new routine'}</button>`;
 }
 const tick = (kind: SaveKind, text: string) => `<label class="check"><input type="checkbox" id="tick-${kind}" data-tick="${kind}">${text}</label>`;
 const waiting = (r: Reading<unknown>, what: 'catalogue' | 'past') => r.s === 'failed' ? `${notice(r.text, 'warn')}<button class="quiet" id="retry-${what}" data-do="read-${what}">Try again</button>`
@@ -336,7 +341,7 @@ function saveBox(kind: SaveKind): string {
   if (s.s === 'saved' && kind === 'workout') return `${notice('Saved in Hevy.')}${back ? `<p>${safe(back)}</p>` : ''}${again}<p class="small">Open it in Hevy and check by eye that it is private. Hevy does not tell us that setting.</p>`;
   if (s.s === 'saved') {
     const x = draft.routine!, gaps = routineGaps(planOf(x.plan as Draft['setup']), x.mapping);
-    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}${saidBox()}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
+    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
   }
   if (s.s === 'sending') return '<div class="save" role="status"><p>Saving…</p></div>';
   if (s.s !== 'pending') return '';
@@ -357,6 +362,7 @@ ${edited ? `<p class="small">${edited} more ${edited === 1 ? 'was' : 'were'} cha
 }
 
 const app = $('app');
+$('version').textContent = `Version ${version}`;
 /**
  * While a finger is down nothing is drawn. A button that is replaced between the press and the release
  * never gets its click, and the tap is lost. What was going to be drawn is drawn right after.
@@ -415,6 +421,8 @@ function refresh() {
   if ($('preview')) $('preview').innerHTML = previewBox();
   untick();
 }
+/** The routine is made of the loads and the pace. What is going to be saved is always what is in sight. */
+function redrawRoutine() { untick(); if ($('routineBox')) $('routineBox').innerHTML = routineBox(); }
 function untick() {
   ticked = null;
   for (const t of app.querySelectorAll<HTMLInputElement>('[data-tick]')) t.checked = false;
@@ -505,7 +513,7 @@ async function verifyR(hevyId: string) {
     if (!current('routine', r.id)) return;
     const x = verifyRoutine(planOf(r.plan as Draft['setup']), r.mapping, r.loads, got, r.timed);
     const wrong = [x.missing.length ? `Hevy did not keep ${x.missing.join('; ')}.` : '', x.changed.length ? `Hevy changed the target of ${x.changed.join('; ')}.` : '', x.extra ? `It has ${x.extra} more than we sent.` : ''].filter(Boolean);
-    Object.assign(back, wrong.length ? { text: `This routine is not what you confirmed. ${wrong.join(' ')} Correct it in Hevy, or delete it there and save it again.`, ok: false } : { text: `Read back from Hevy: all ${x.sent} exercises are there, in order.`, ok: true });
+    Object.assign(back, wrong.length ? { text: `This routine is not what you confirmed. ${wrong.join(' ')} Correct it in Hevy, or delete it there and save it again.`, ok: false } : { text: `Read back from Hevy: all ${x.sent} exercises are there, in order, with the same distance, time, reps and load in each one.`, ok: true });
   } catch (e) { if (e instanceof Left) return; Object.assign(back, { text: `It is in Hevy, but it could not be read back, so we do not know if it has every exercise. ${(e as Error).message}`, ok: null }); }
   render();
 }
@@ -540,12 +548,12 @@ const saveWorkout = () => alone(async () => {
  */
 async function addExercises(mapping: Mapping): Promise<Mapping | null> {
   hevySaid = [];
-  const said = (code: string, seen: unknown) => { if (Array.isArray(seen)) hevySaid.push(ownExercise(code)!.title, ...seen.map((s) => `  ${s}`)); };
+  const said = (code: string, seen: unknown, why = '') => hevySaid.push(...(hevySaid.length ? [] : [`page: version ${version}`]), ownExercise(code)!.title, ...(Array.isArray(seen) ? seen : [`nothing arrived from Hevy. Roxcost says: ${why}`]).map((s) => `  ${s}`));
   const stations = { ...mapping.stations };
   for (const [n, t] of Object.entries(stations)) {
     const code = madeFrom(t);
     if (!code) continue;
-    adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises…` }; render();
+    adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises. It can take some seconds…` }; render();
     try {
       const { template, seen } = (await call('/api/exercises', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, code }) })) as { template: Template; seen?: string[] };
       said(code, seen);
@@ -554,7 +562,7 @@ async function addExercises(mapping: Mapping): Promise<Mapping | null> {
     } catch (e) {
       if (e instanceof Left) return null;
       const why = e instanceof Fail ? e.code : 'server';
-      if (e instanceof Fail) said(code, e.body.seen);
+      said(code, e instanceof Fail ? e.body.seen : null, why);
       const clear = ['forbidden', 'exercise_limit', 'exercise_type'].includes(why) || GONE.includes(why);
       if (!clear) update((d) => ({ doubts: d.doubts + 1 }));
       const words = !clear && draft.doubts > 1 ? 'twice' : why === 'unknown_outcome' ? 'pending' : why;
@@ -627,6 +635,8 @@ const DO: Record<string, (b: HTMLElement) => unknown> = {
   next: () => tap((l) => next(l, Date.now())), pause: () => tap((l) => pause(l, Date.now())), resume: () => tap((l) => resume(l, Date.now())),
   undo: () => { if (!isLocked(draft)) tap((l) => undo(l, Date.now())); },
   end: () => { ending = true; render(); }, keep: () => { ending = false; render(); }, endYes: () => tap((l) => stop(l, Date.now())),
+  gearIsMine: () => { update(() => ({ chose: true })); render(); },
+  setLoad: (b) => { $<HTMLDetailsElement>(`d-${b.dataset.station}`).open = true; const f = $(`${b.dataset.code}-load`); f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); },
   format: (b) => setup({ format: b.dataset.to as Format }), minutes: (b) => setup({ minutes: Number(b.dataset.to) as Minutes }),
   prepare: () => { preparing = true; adding = { s: 'no' }; render(); void readCatalogue(); },
   'read-catalogue': () => readCatalogue(), 'reread-exercises': () => { catalogue = { s: 'no' }; adding = { s: 'no' }; return readCatalogue(); }, 'read-past': () => readPast(), reread: () => { past = { s: 'no' }; return readPast(); },
@@ -656,17 +666,17 @@ app.addEventListener('input', (e) => {
   if (pace) {
     update((d) => ({ pace: { ...d.pace, [pace as keyof Pace]: t.value } }));
     const p = estimated(); $('fit').innerHTML = V.fit(p); $('start').textContent = startWord(p); $('paceWhy').textContent = paceOf(draft.pace).why ?? '';
-    return;
+    return redrawRoutine();
   }
   if (!field || !code) return;
   update((d) => ({ fields: { ...d.fields, [code]: { ...d.fields[code], [field as keyof Fields]: t.value } } }));
-  if (stage() === 'result') refresh(); else untick();
+  if (stage() === 'result') refresh(); else redrawRoutine();
 });
 app.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement, { swap, gear, pick, tick } = t.dataset;
   if (tick) return setTick(tick as SaveKind, t.checked);
   if (swap) return setup({ swaps: { ...draft.setup.swaps, [Number(swap) as StationNo]: t.value } });
-  if (gear) return setup({ gear: t.checked ? [...draft.setup.gear, gear as Gear] : draft.setup.gear.filter((g) => g !== gear) });
+  if (gear) { update(() => ({ chose: true })); return setup({ gear: t.checked ? [...draft.setup.gear, gear as Gear] : draft.setup.gear.filter((g) => g !== gear) }); }
   if (pick) {
     const x = all().find((y) => y.id === t.value), own = ownExercise(pick), now = t.value === 'new' && own ? toBeMade(pick, own) : x ? slim(x) : null;
     const where = t.dataset.kind === 'routine' ? 'routinePicks' : 'picks';

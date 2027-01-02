@@ -12,13 +12,15 @@ export class Browser {
   jar = new Map<string, string>();
   seen: string[] = [];
   time = Date.parse('2027-01-08T12:00:00Z');
+  /** Milliseconds that the server waited for the list of Hevy. */
+  waited = 0;
   env: Env;
   ledger = new LocalLedger();
   app;
   constructor(readonly mock = new MockHevy()) {
     this.env = { HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'k'.repeat(48), HEVY_ADDS_EXERCISES: 'yes', ASSETS: { fetch: async () => new Response('<html>page</html>') }, LEDGER: this.ledger };
     mock.now = () => this.time;
-    this.app = createApp({ fetch: mock.fetch, now: () => this.time });
+    this.app = createApp({ fetch: mock.fetch, now: () => this.time, wait: async (ms) => { this.waited += ms; } });
   }
   async go(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);

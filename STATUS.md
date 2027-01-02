@@ -103,7 +103,19 @@ On `715b275` the owner saw twice that we could not tell if the exercise had been
 | --- | --- |
 | Cause | The reference of Hevy says that the answer is JSON with a number. Two other public clients of the API report that it is the id alone, as plain text. Our code took that for a lost answer. Each try got one exercise further: after the second one, the page found both in the list of Hevy. **The status and the body have not been seen in our own account yet** |
 | Why the tests passed | The simulated Hevy copied the reference |
-| Now | An answer of success counts as created, and the exercise is used by its id. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
+| Later the same day | With `Kettlebell Walking Lunges`, as the owner reported: the first save created the exercise and not the routine, without "What Hevy answered", and the second one saved 16 exercises, read back in order. The notice of that first try belongs to the version before pull request 8, which Cloudflare was still replacing |
+| Now | If Hevy gives no id, or its answer is lost, the same save looks in the list four times more, in 14 seconds. An answer of success counts as created, and the exercise is used by its id. The page shows its version, because the first try after the deploy still got the version before. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
+
+## What the athlete chose, and what was assumed
+
+The owner found a real routine that was not the one expected: Goblet Squat and Dumbbell Walking Lunges, and the cable row without its load. It was read on its public page, where Hevy has the metres, seconds, repetitions and kilos of the 16 sets in their own fields.
+
+| | |
+| --- | --- |
+| Cause | The plan lives in one browser, and Disconnect deleted it. A new session starts from a usual gym, without a sled treadmill or a sandbag, and nothing said so. Those three stations are exactly what that gym gives |
+| Found on the way | A load or a pace typed with the routine already prepared was saved without being in sight |
+| Now | The gear, the exercises, the loads and the pace come back with the same account in the same browser. A plan whose gear nobody confirmed says so. Every exercise in place of another and every blank load is named before saving. The preview follows what is typed |
+| Not solved | Another browser does not have the plan. It says so, and the athlete fills it in |
 
 ## The target inside each exercise
 
@@ -111,18 +123,18 @@ Asked by the owner on 2 January 2027, after seeing the first real routine: a not
 
 ## Tests of the current code
 
-Run on commit `3654ecb`. After it, only this file, three checks of `test/core.test.ts`, `scripts/mutants.ts` (each bug runs only the files with the test that has to notice it) and the workflow of GitHub changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `59d1e3e`. After it, only this file, one check of `test/core.test.ts` and the line of its deliberate bug changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test` | Simulated Hevy, Node | 287 of 287 |
+| `npm test` | Simulated Hevy, Node | 292 of 292 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 15 of 15 |
-| `npm run test:browser`: 134 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 403 of 403 |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 178 of 178 caught. In the whole run, 175: three tests broke before their own check. They were corrected, and the 30 of this part ran again |
-| This change with a real Hevy account: the corrected routine above all, whether Hevy gives back the notes of its exercises, and whether it creates the two exercises with the type that is asked for | | **Not done** |
+| `npm run test:browser`: 139 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 418 of 418 |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 192 of 192 caught. In the whole run, 191: one needed a check of its own, and its part ran again |
+| This change with a real Hevy account: a new exercise and its routine in the same save, and the exact answer of Hevy | | **Not done** |
 | On a physical phone: a whole race in real time, locked screen, screen kept on, fonts of iPhone and Android | | **Not reported** |
 
 In those flows the clock of the page is moved by the test. A race of 40 minutes in real time has not been run.
