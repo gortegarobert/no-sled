@@ -1,20 +1,47 @@
 # Status
 
-Updated 2 January 2027, at the end of the design phase.
+Updated 2 January 2027, with the core of the product written.
 
-**Gate B is open: it can be run, and it has not been run yet.** The owner says that the independent re-audit opened it. Its report is not in this repository. The corrections are merged in `main`, commit `d6f3d4b`.
+**Gate B passed on 2 January 2027**, run by the owner with a real Hevy account on a physical phone. Two things of its list were not reported. They are below.
 
-The public name is now **Roxcost**. Repository, Worker, address, Hevy app and the titles of saved workouts are still no-sled.
+The public name is **Roxcost**. Repository, Worker, address, Hevy app and the titles of saved workouts are still no-sled.
 
 | Phase | State |
 | --- | --- |
 | A. Audit and data model | Done |
-| B. Real integration | **Gate open, not passed.** It waits to be run with a real block. Nobody has connected a real account |
-| Visual system | Done and approved. Home, `/check` and `/privacy` |
-| C. Product interface | Not started. Waits for gate B to pass |
+| B. Real integration | **Passed** on 2 January 2027, with a real account |
+| Visual system | Done and approved |
+| C. Product interface | Layer 1 written and tested with a simulated Hevy. In a pull request, not deployed. **Not used yet with a real account or on a phone** |
 | D. Validation and freeze | Not started |
-| E. Planner and AI | Not started |
+| E. Planner and AI | The planner by rules is in phase C. AI not started |
 | F. Entry | Not started |
+
+## Gate B, as reported by the owner
+
+Real account, physical phone, `/check` in production at `ef828c2`.
+
+| Step | Result |
+| --- | --- |
+| s1 to s6 | PASS |
+| Exercise list | 451 exercises in 5 pages |
+| History | 8 sets read. Starting load by the rule `same_load` |
+| Block saved with its marker | Marker `5qpmja` |
+| Read back | Identical. Description of 391 characters |
+| Recover, after disconnecting and connecting again | 1 recovered, identical to what was saved |
+
+**Not in the report, so still open:** whether the count of workouts equals the list (`workout_count`), and whether the same save sent twice gives one workout with the register in production.
+
+## Product, layer 1
+
+| What | Where |
+| --- | --- |
+| Demo in four steps, with two made-up sessions calculated by the engine during the build. It sends and stores nothing | `/` |
+| Planner, race clock with 31 segments, result with corrections, saves of a workout and of a new routine, history | `/race` |
+
+- OAuth, marker and register did not change. Sign-in returns to `/`, which passes it on to `/race`.
+- Two changes in the engine, both needed for the exercise names of the real list: "Burpee Broad Jumps" in the plural, and the note of a routine says under which exercise a substitute is logged. The fingerprint of older saves stays the same, with a test.
+- What the real list has and lacks for our 31 exercises is in `docs/AUDIT.md`.
+- Two blocks with the same start and the same work are now told apart when one is searched for after a lost answer. It has its own pull request, [no-sled#3](https://github.com/gortegarobert/no-sled/pull/3), and this branch includes it.
 
 ## Visual system
 
@@ -29,29 +56,27 @@ Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privac
 
 Found while designing, and corrected at the request of the owner. After one save that went well and a second one without an answer, the report still had the result of the first, and a reload wrote "Saved in Hevy" in step 4. Now every save takes back the earlier result of steps 4 and 5 from the page, the report and what the browser stores. While a save waits, step 4 and the report say that it is pending, also if an earlier version left something stored. The three flows that reproduce it are in commit `516bb98`, where they fail, and the three deliberate bugs are marked `S4`.
 
-**Seen on the way, and not changed because it is the engine:** two blocks with the same start and the same exercises, distance, weight and effort are taken as the same workout when one is searched for after a lost answer, even if the times differ and each one carries its own code. Step 5 then says that something changed.
-
-After gate B, with these components: planner, race player, results and demo.
-
 ## Tests of the current code
 
-Run on commit `dcf27e6`, and the deliberate bugs on `890c360`, which only corrects one of them. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `6f51ff7`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
-On the owner's computer (Windows 11 ARM64, Node 26.15.1):
+On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test` | Simulated Hevy, Node | 223 of 223 |
+| `npm test` | Simulated Hevy, Node | 249 of 249 |
 | `npm run typecheck`, `npm run build` | | Pass |
-| `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd, clock moved 2 minutes | 14 of 14 |
-| `npm run test:browser`: 76 flows at 320, 390 and 430 px, and the network guard. The three widths ran at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 228 of 228, and the guard |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 84 of 84 caught |
-| Real Hevy account | | **Not done** |
-| Physical phone, and the fonts of iPhone and Android | | **Not done** |
+| `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 14 of 14 |
+| `npm run test:browser`: 96 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 288 of 288, and the guard at each width |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 108 of 108 caught |
+| Product with a real Hevy account: a whole session, a routine, the history | | **Not done** |
+| Product on a physical phone: taps while training, locked screen, screen kept on, fonts of iPhone and Android | | **Not done** |
+
+In those flows the clock of the page is moved by the test. A race of 40 minutes in real time has not been run.
 
 On Linux with Chrome, the first version failed: without a condensed face the name on the home page did not fit. It was corrected, and now it is checked with such a face on every system.
 
-Five of those flows are new and measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width.
+Five flows measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width.
 
 ## Corrections of the re-audit, before and after
 
@@ -121,13 +146,13 @@ The OAuth app "No Sled" exists, created with a free Hevy account.
 
 ## Deployment
 
-What is in production is `main`, commit `d6f3d4b`, with the corrections of the re-audit. Checked on 1 January 2027: the script that `/check` serves is byte for byte the one built from that commit. The code of the Worker itself cannot be compared from outside.
+What is in production is `main`, commit `ef828c2`, with the design. Checked on 2 January 2027: `check.js` and `app.css` of the public site are the ones built from that commit. The code of the Worker itself cannot be compared from outside.
 
 Cloudflare Workers Builds deploys every push to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
 
 - Worker `no-sled`: https://no-sled.iap-enlace.workers.dev
-- Before that, commit `08e8db5`, Cloudflare version `66682eb5`, 1 January 2027. `/check` and `/privacy` loaded, and `/check` said "Not connected". Nobody has signed in or saved anything there since
-- That deploy included the Durable Object class `WriteLedger`. Cloudflare accepted it, but the register has not been used in production yet: it starts with the first save
+- Before that, commit `08e8db5`, Cloudflare version `66682eb5`, 1 January 2027. `/check` and `/privacy` loaded, and `/check` said "Not connected"
+- That deploy included the Durable Object class `WriteLedger`. Cloudflare accepted it. Its first save in production was the block of gate B
 - Cloudflare cannot go back to a version from before that deploy. A mistake is corrected with a new commit
 - Secrets present by name: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `SESSION_KEY`
 - Workers logs, traces and issues: off
@@ -144,18 +169,18 @@ Not checked: the bypass list, which GitHub shows only to the owner. It should be
 
 ## Gate B checklist
 
-The gate is open. It waits to be run, with a real block.
+Passed on 2 January 2027. The two open lines need a real account.
 
 Stop date: 8 January 2027.
 
 - [x] Hevy app created on a free account, without Pro
-- [ ] Real sign-in and authorization
-- [ ] Exercise list read, and station names matched
-- [ ] History read
-- [ ] One real workout saved, and seen as private in Hevy
-- [ ] Read back unchanged. If Hevy rounds or reorders anything, step 5 names the field
+- [x] Real sign-in and authorization
+- [x] Exercise list read, and station names matched
+- [x] History read
+- [x] One real workout saved. That it is private is seen by eye in Hevy
+- [x] Read back unchanged. If Hevy rounds or reorders anything, step 5 names the field
 - [ ] `/v1/workouts/count` equals the number of workouts in the list. A negative search depends on it. Step 6 reports it as `workout_count`
-- [ ] Workout recovered after disconnecting and connecting again
+- [x] Workout recovered after disconnecting and connecting again
 - [ ] The register of writes works in production: the same save sent twice gives one workout
 
 ## Open
