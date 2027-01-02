@@ -26,6 +26,8 @@ export class MockHevy {
   routineLimit = 4;
   descriptionLimit = Infinity;
   titleLimit = Infinity;
+  /** Routines as Roxcost saved them before 2 January 2027: the id in the title, and no notes in the exercises. */
+  beforeNotes = false;
   /** What is left of two documented windows: every request per address, and workouts per account and day. */
   quota = { address: Infinity, workouts: Infinity };
   /** Changes the answer to a read: an object is sent as JSON, a text as it is. undefined leaves it alone. */
@@ -100,6 +102,10 @@ export class MockHevy {
       if (this.latency) await sleep(this.latency);
       const saved = { ...structuredClone(body[kind]), id: `${kind}-${list.length + 1}`, user, created_at: new Date(this.now()).toISOString() };
       if (saved.description) saved.description = saved.description.slice(0, this.descriptionLimit);
+      if (kind === 'routine' && this.beforeNotes) {
+        saved.title = `${saved.title.split(' · ')[0]} #${/Roxcost code #(\w{10})/.exec(JSON.stringify(saved))![1]}`;
+        for (const e of saved.exercises) delete e.pinned_notes;
+      }
       saved.title = saved.title.slice(0, this.titleLimit);
       list.push(saved);
       if (this.fault === 'drop_after') throw new TypeError('connection lost');

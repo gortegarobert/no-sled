@@ -392,7 +392,7 @@ test('each new sign-in has its own time, so a reconnection can be told from a re
 test('routines: found by the id in the title; if the title was cut, the athlete says whether it is that one', async () => {
   for (const titleLimit of [Infinity, 18, 7]) {
     const b = new Browser(), s = await b.connect();
-    b.mock.titleLimit = titleLimit; b.mock.fault = 'drop_after';
+    b.mock.beforeNotes = true; b.mock.titleLimit = titleLimit; b.mock.fault = 'drop_after';
     await b.post('/api/routines', s, routine(s));
     b.mock.fault = null;
     assert.equal((await b.post('/api/routines', s, routine(s))).body.error, 'pending');
@@ -407,7 +407,7 @@ test('routines: found by the id in the title; if the title was cut, the athlete 
 });
 test('routines: a renamed and edited one is a doubt; one of the athlete with other exercises is not', async () => {
   const b = new Browser(), s = await b.connect();
-  b.mock.fault = 'drop_after';
+  b.mock.beforeNotes = true; b.mock.fault = 'drop_after';
   await b.post('/api/routines', s, routine(s));
   b.mock.fault = null;
   Object.assign(b.mock.routines[0], { title: 'My race day', exercises: b.mock.routines[0].exercises.slice(1) });
@@ -452,7 +452,8 @@ test('evidence for a routine that Hevy sent incomplete', () => {
 });
 test('evidence for a routine', () => {
   const sent = buildRoutine(buildPlan(PLAN), MAPPING, 'k3f9aaaaaa'), at = Date.parse('2027-01-08T12:00:00Z');
-  const r: SavedRoutine = { id: 'r', title: sent.routine.title, created_at: '2027-01-08T12:00:01Z', exercises: sent.routine.exercises };
+  // As they were saved until audit 1: the id in the title, and no notes.
+  const r: SavedRoutine = { id: 'r', title: 'No Sled Half #k3f9aaaaaa', created_at: '2027-01-08T12:00:01Z', exercises: sent.routine.exercises };
   const e = (o: Partial<SavedRoutine>) => routineEvidence('k3f9aaaaaa', sent, at, { ...r, ...o });
   assert.equal(e({}), 'same');
   assert.equal(e({ title: 'Race #k3f9aaaaaa', exercises: [], created_at: 'undefined' }), 'same', 'the whole id is enough');

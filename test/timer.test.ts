@@ -26,10 +26,10 @@ test('undo returns the time to the previous segment, even across a pause', () =>
   let log = ok(next(begin(), at(50)));
   log = ok(pause(log, at(55)));
   log = ok(resume(log, at(65)));
-  log = ok(undo(log));
+  log = ok(undo(log, at(68)));
   const s = readClock(log, at(70));
   assert.deepEqual([s.segment, s.segmentMs, s.pausedMs, s.phase], [0, 60_000, 10_000, 'running']);
-  assert.equal(undo(begin()).ok, false);
+  assert.equal(undo(begin(), at(1)).ok, false);
 });
 
 test('next is refused while paused', () => {
@@ -69,7 +69,7 @@ test('90 minute session: 31 segments and an exact total', () => {
   const { splits, pausedS } = toSplits(log);
   assert.equal(splits.reduce<number>((a, b) => a + b!, 0), Math.round(t / 1000));
   assert.equal(pausedS, 0);
-  assert.equal(readClock(ok(undo(log)), at(6000)).phase, 'running');
+  assert.equal(readClock(ok(undo(log, at(6000))), at(6000)).phase, 'running');
 });
 
 test('stopping early gives a partial record and can be undone', () => {
@@ -78,7 +78,7 @@ test('stopping early gives a partial record and can be undone', () => {
   const { splits } = toSplits(log);
   assert.deepEqual(splits.slice(0, 3), [100, 15, null]);
   assert.equal(next(log, at(150)).ok, false);
-  assert.equal(readClock(ok(undo(log)), at(150)).phase, 'running');
+  assert.equal(readClock(ok(undo(log, at(150))), at(150)).phase, 'running');
 });
 
 test('damaged drafts are rejected', () => {
