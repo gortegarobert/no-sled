@@ -17,7 +17,7 @@ export const WORDS: Record<string, string> = {
 
 /** Why an exercise could not be added to the athlete's own list. Nothing else was sent. */
 export const OWN_WORDS: Record<string, string> = {
-  forbidden: 'Hevy did not let Roxcost add exercises to your list. Disconnect, connect again and accept the permission for exercises.',
+  forbidden: 'Hevy did not let Roxcost add exercises to your list. You can add them yourself, as said below.',
   exercise_limit: 'Your Hevy account has no room for another exercise of your own. Free accounts can have 7.',
   pending: 'We cannot tell yet if the exercise was added to your list, so the routine was not created. Wait two minutes and try again. It will not be added twice.',
 };

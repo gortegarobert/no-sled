@@ -5,7 +5,7 @@ import { RUN_TITLES, buildRoutine, buildWorkout, canHold, matchOption, matchRout
 import { markerIds } from '../core/marker.ts';
 import { analyse } from '../core/netblock.ts';
 import { proposeNext } from '../core/next.ts';
-import { madeFrom, ownExercise, readsWell, toBeMade } from '../core/own.ts';
+import { TYPE_NAME, madeFrom, ownExercise, readsWell, toBeMade } from '../core/own.ts';
 import { RUN_MODES } from '../core/plan.ts';
 import { DIVISIONS, DIVISION_LABEL, FORMATS, FORMAT_LABEL, MINUTES, runDistanceM, type Division, type Format, type Minutes, type StationNo } from '../core/rules.ts';
 import { DEFINITE_REFUSALS, reduceSave, type SaveEvent, type SaveKind } from '../core/save.ts';
@@ -39,7 +39,7 @@ const NOT_KEPT = 'This browser does not let us store anything. Keep this tab ope
 const say = (text: string) => { $('notice').textContent = text; };
 
 // ------------------------------------------------------------------ Hevy
-let me: { connected: boolean; username?: string; account?: string; csrf?: string; since?: number } = { connected: false };
+let me: { connected: boolean; username?: string; account?: string; csrf?: string; since?: number; adds?: boolean } = { connected: false };
 type Reading<T> = { s: 'no' } | { s: 'reading'; text: string } | { s: 'ready'; data: T } | { s: 'failed'; text: string };
 interface Past { records: SessionRecord[]; edited: number; whole: boolean }
 let catalogue: Reading<Template[]> = { s: 'no' }, past: Reading<Past> = { s: 'no' };
@@ -174,9 +174,10 @@ const slim = (t: Template): Template => ({ id: t.id, title: t.title, type: t.typ
 const matchOf = (o: StationOption | null) => (o ? matchOption(o, all()) : matchTemplate(RUN_TITLES, 'm', all().filter((t) => t.type === 'distance_duration')));
 /** Only the same exercise by name is chosen alone. Anything else is the athlete's choice, or nothing. */
 const chosen = (key: string, o: StationOption | null): Template | null => { const p = draft.picks[key]; if (p !== undefined) return p; const m = matchOf(o).exact; return m && slim(m); };
-/** Adding exercises to the athlete's own list, before a routine that needs them. `refused`: Hevy will not take any, so none is offered. */
-let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: string; refused: boolean } = { s: 'no' };
-const canAdd = () => !(adding.s === 'failed' && adding.refused);
+/** Adding exercises to the athlete's own list, before a routine that needs them. `refused`: why Hevy will not take any, and then none is offered. */
+let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: string; refused: string | null } = { s: 'no' };
+const refused = () => (adding.s === 'failed' ? adding.refused : null);
+const canAdd = () => !!me.adds && !refused();
 /**
  * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
  * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
@@ -252,13 +253,19 @@ function routineBox(): string {
   return intro + (adding.s === 'failed' ? notice(adding.text, 'error') : '') + routineAsk();
 }
 const inWords = (gaps: readonly Gap[]) => gaps.map((g) => (g.station ? `station ${g.station}, ${g.name}` : g.name)).join('; ');
+/** Without the permission, the athlete adds it once in Hevy, and from then on it is found like any other. */
+function byHand(gaps: readonly Gap[]): string {
+  if (canAdd() || refused() === 'exercise_limit') return '';
+  const missing = planOf(draft.setup).stations.flatMap((s) => { const own = s.option && gaps.some((g) => g.station === s.station) ? matchRoutine(s.option, all()).own : null; return own ? [own] : []; });
+  return missing.length ? `<div id="byHand"><h3>Add it to Hevy yourself, once</h3><p>In the Hevy app: Profile, Exercises, Create. Copy the name and choose the type. The type cannot be changed later. Free accounts can have 7 exercises of their own.</p>${V.list(missing.map((x) => [x.title, TYPE_NAME[x.exercise_type]!]), false)}<button class="quiet" id="rereadExercises" data-do="reread-exercises">I have added it, read my list again</button></div>` : '';
+}
 /** Everything that will be created, and first of all what will not. */
 function routineAsk(): string {
   const made = attempt(() => { const p = estimated(), m = mappingOf(options(), 'routine'), loads = loadsOf(draft, p); return { steps: routineSteps(p, m, loads, true), routine: buildRoutine(p, m, '0000000000', loads, true).routine }; });
   const { gaps: toChoose, rest } = picks(options(), 'routine'), mapping = mappingOf(options(), 'routine'), gaps = routineGaps(planOf(draft.setup), mapping);
   const fresh = Object.values(mapping.stations).filter((t): t is Template => madeFrom(t) !== null).map((t) => `“${t.title}”`);
   const none = gaps.filter((g) => g.why === 'no_option'), open = gaps.filter((g) => g.why === 'not_chosen');
-  const warning = (open.length ? `${notice(`Not in the routine yet: ${inWords(open)}. Hevy has no exercise for it that can be read in the right unit. Choose one, or save knowing that it is missing.`, 'warn')}${toChoose}` : '')
+  const warning = (open.length ? `${notice(`Not in the routine yet: ${inWords(open)}. Hevy has no exercise for it that can be read in the right unit. Choose one, or save knowing that it is missing.`, 'warn')}${byHand(open)}${toChoose}` : '')
     + (none.length ? notice(`Not in the routine: ${inWords(none)}. There is no exercise for it with your gear.`, 'warn') : '');
   if (!made.ok) return `${warning}${rest}${notice(made.why, 'warn')}`;
   const { steps, routine } = made.ok;
@@ -540,7 +547,7 @@ async function addExercises(mapping: Mapping): Promise<Mapping | null> {
     } catch (e) {
       if (e instanceof Left) return null;
       const why = e instanceof Fail ? e.code : 'server';
-      adding = { s: 'failed', refused: ['forbidden', 'exercise_limit'].includes(why), text: `${OWN_WORDS[why === 'unknown_outcome' ? 'pending' : why] ?? READING[why] ?? READING.server} The routine was not created.` };
+      adding = { s: 'failed', refused: ['forbidden', 'exercise_limit'].includes(why) ? why : null, text: `${OWN_WORDS[why === 'unknown_outcome' ? 'pending' : why] ?? READING[why] ?? READING.server} The routine was not created.` };
       if (GONE.includes(why)) { const { text } = adding; part(); say(text); void whoIs(); }
       render(); return null;
     }
@@ -609,7 +616,7 @@ const DO: Record<string, (b: HTMLElement) => unknown> = {
   end: () => { ending = true; render(); }, keep: () => { ending = false; render(); }, endYes: () => tap((l) => stop(l, Date.now())),
   format: (b) => setup({ format: b.dataset.to as Format }), minutes: (b) => setup({ minutes: Number(b.dataset.to) as Minutes }),
   prepare: () => { preparing = true; adding = { s: 'no' }; render(); void readCatalogue(); },
-  'read-catalogue': () => readCatalogue(), 'read-past': () => readPast(), reread: () => { past = { s: 'no' }; return readPast(); },
+  'read-catalogue': () => readCatalogue(), 'reread-exercises': () => { catalogue = { s: 'no' }; adding = { s: 'no' }; return readCatalogue(); }, 'read-past': () => readPast(), reread: () => { past = { s: 'no' }; return readPast(); },
   saveWorkout, saveRoutine, readBack: (b) => { const k = b.dataset.kind as SaveKind; return done(k, (draft[k]!.state as { hevyId: string }).hevyId); },
   who: () => { coming = 'asking'; render(); return whoIs(); },
   check: (b) => reconcile(b.dataset.kind as SaveKind), accept: (b) => reconcile(b.dataset.kind as SaveKind, b.dataset.to), resend: (b) => resend(b.dataset.kind as SaveKind),

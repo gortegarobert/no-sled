@@ -37,7 +37,7 @@ test('core A1 the session after a deleted one has no account until somebody conn
   const s = new Memory(), d = release(s, again(trained('sessiona01', { owner: 'A', routine: pendingRoutine('routinea01'), picks: { ski: null } })), T0);
   assert.deepEqual([d.owner, d.routine, d.picks], [null, null, {}]);
   const b = claim(s, { ...d, log: raced([160], 'sessionb01') }, 'B', T0); assert.deepEqual([b.owner, b.log!.id, b.routine], ['B', 'sessionb01', null]);
-  const a = claim(s, b, 'A', T0); assert.deepEqual([a.owner, a.log, a.routine!.id], ['A', null, 'routinea01']);
+  const a = claim(s, b, 'A', T0); assert.deepEqual([a.owner, a.log, a.routine?.id], ['A', null, 'routinea01']);
   assert.equal(claim(s, a, 'B', T0).log!.id, 'sessionb01');
 });
 test('core A1 no session of an account takes the place of another one of the same account', () => {
@@ -52,7 +52,7 @@ test('core A1 guard: what an earlier version put aside is still given back', () 
 test('core A2 after Disconnect a saved session is gone, and a routine without an answer waits for its account', () => {
   const s = new Memory(), saved = { state: { s: 'saved', kind: 'workout', id: 'a', hevyId: 'w' }, record: session(), mapping: MAPPING } as Draft['workout'];
   const left = leave(s, trained('sessiona01', { owner: 'A', workout: saved, routine: pendingRoutine('routinea01') }), T0); assert.deepEqual(left, fresh());
-  assert.equal(claim(s, left, 'B', T0).routine, null); assert.equal(claim(s, left, 'A', T0).routine!.id, 'routinea01');
+  assert.equal(claim(s, left, 'B', T0).routine, null); assert.equal(claim(s, left, 'A', T0).routine?.id, 'routinea01');
   s.full = true; const kept = leave(s, trained('sessiona01', { owner: 'A', workout: saved, routine: pendingRoutine('routinea01') }), T0); assert.deepEqual([kept.log, kept.owner, kept.routine!.id], [null, 'A', 'routinea01'], 'without room, the only trace of the routine was dropped');
 });
 
@@ -63,6 +63,7 @@ const timed = (seconds: number, id: string, at: number, fields: Draft['fields'] 
   const l = raced([150, 12, seconds, 12, 150], id), d = { ...fresh(), log: l, fields }; d.setup = { ...d.setup, gear: ROWER }; return { ...recordOf(d), startedAt: recordOf(d).startedAt + at };
 };
 test('core A3 work by time is what the station took, in the record, the description and the exercise', () => {
+  assert.doesNotThrow(() => timed(60, 'aaaaaaaaaa', 0), 'the target takes the place of the work');
   const r = timed(60, 'aaaaaaaaaa', 0), { workout } = buildWorkout(r, MAPPING_ROW); assert.equal(r.stations[0]!.code, 'rw1'); assert.equal(r.stations[0]!.value, 60);
   assert.match(workout.description, /RowErg in place of SkiErg: 1:00 in 1:00/); assert.equal(workout.exercises[1]!.sets[0]!.duration_seconds, 60);
   const back = readWorkout({ id: 'w', ...workout } as any); assert.ok(back.ok); assert.equal(back.record.stations[0]!.value, 60);
@@ -90,6 +91,8 @@ test('core A4 a second tap does nothing after Resume, after Next or after Undo',
 });
 test('core A4 no segment is completed in zero seconds, whatever the pauses', () => {
   for (let ms = 0; ms < 3000; ms += 7) { const l = raced([150, 12]), t = T0 + 162_000; const p = ok(resume(ok(pause(l, t + 100)), t + 9000)), r = next(p, t + 9000 + ms); if (r.ok) assert.ok(toSplits(r.log).splits[2]! >= 1, `${ms} ms`); }
+  // Without a pause too: 0.9 s can begin and end in the same second of the record.
+  for (let ms = 0; ms < 1000; ms += 50) { const l = raced([150, 12 + ms / 1000]), r = next(l, T0 + 162_000 + ms + 900); if (r.ok) assert.ok(toSplits(r.log).splits[2]! >= 1, `from ${ms} ms`); }
   // One that began with an earlier version can already have it. It is not work.
   const l: RaceLog = { v: 1, id: 'aaaaaaaaaa', ev: [{ k: 'start', t: T0 }, { k: 'next', t: T0 + 150_000 }, { k: 'next', t: T0 + 162_000 }, { k: 'next', t: T0 + 162_300 }, { k: 'stop', t: T0 + 170_000 }] };
   const r = recordOf({ ...fresh(), log: l }); assert.deepEqual([r.splits[2], r.stations[0]], [null, null]);
@@ -207,6 +210,7 @@ test('core own: without the whole list nothing is added, and a refusal says whic
 });
 test('core own: only a code of ours, confirmed, from our page and for the same account', async () => {
   const b = new Browser(), s = await b.connect();
+  delete b.env.HEVY_ADDS_EXERCISES; assert.deepEqual([(await add(b, s)).body.error, (await b.go('/api/session')).body.adds], ['forbidden', false]); b.env.HEVY_ADDS_EXERCISES = 'yes';
   for (const [code, more] of [['gsq', {}], ['toString', {}], ['tsp', { confirmed: false }], ['tsp', { title: 'x' }]] as const) assert.equal((await add(b, s, code, more)).res.status, 422);
   assert.equal((await add(b, s, 'tsp', { account: 'other' })).res.status, 409); assert.equal((await add(b, { ...s, csrf: 'x' })).res.status, 403); b.ledger.down = true; assert.equal((await add(b, s)).res.status, 503); assert.equal(b.mock.added().length, 0);
   // The name that stands for one not created yet is not an id, so it never gets to Hevy.

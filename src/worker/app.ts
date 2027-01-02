@@ -15,6 +15,8 @@ export interface Env {
   HEVY_CLIENT_ID: string;
   HEVY_CLIENT_SECRET: string;
   SESSION_KEY: string;
+  /** 'yes' only once the Hevy app has the scope modify-exercise. Without it the page explains how to add an exercise by hand. */
+  HEVY_ADDS_EXERCISES?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** Durable Object namespace: one register of writes per Hevy account. */
   LEDGER: LedgerNamespace;
@@ -275,6 +277,7 @@ export function createApp(deps: Deps) {
       if (b.account !== (await accountTag(env.SESSION_KEY, t.s.userId))) return json({ error: 'other_account' }, 409);
       code = b.code as string;
     } catch { return json({ error: 'invalid' }, 422); }
+    if (env.HEVY_ADDS_EXERCISES !== 'yes') return json({ error: 'forbidden' }, 403);
     const x = ownExercise(code)!, h = hevy(deps.fetch, t.s.token), ledger = await ledgerFor(env, t.s);
     const from = deps.now(), there = findOwn(x, await h.everyTemplate());
     if (there) return json({ template: there });
@@ -398,7 +401,7 @@ export function createApp(deps: Deps) {
     const path = url.pathname;
     if (path === '/api/session' && req.method === 'GET') {
       const s = await session(req, env);
-      return json(s ? { connected: true, username: s.username, account: await accountTag(env.SESSION_KEY, s.userId), expiresAt: s.exp, since: s.since, csrf: s.csrf } : { connected: false });
+      return json(s ? { connected: true, username: s.username, account: await accountTag(env.SESSION_KEY, s.userId), expiresAt: s.exp, since: s.since, csrf: s.csrf, adds: env.HEVY_ADDS_EXERCISES === 'yes' } : { connected: false });
     }
     if (path === '/api/logout' && req.method === 'POST') {
       if (req.headers.get('origin') !== url.origin) return json({ error: 'forbidden' }, 403);

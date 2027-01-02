@@ -14,13 +14,13 @@
 <ul>
 <li><b>Read, log and edit workouts.</b> To find past sets of an exercise, save a session you finished, and read your Roxcost sessions back. We create workouts. We never edit or delete them.</li>
 <li><b>Read, create and edit routines.</b> To save a planned session as a new routine and to check that it was saved. We never change an existing one.</li>
-<li><b>Read and create exercises.</b> To match each station to an exercise in your own Hevy list. When you save a routine with a station that Hevy does not have, we add that exercise to your own ones, once, after you confirm it. We never change or delete an exercise.</li>
+<li><b>Read exercises.</b> To match each station to an exercise in your own Hevy list.</li>
 </ul>
 <p>Hevy also gives every connected app your username and profile picture. We show the username so you know which account is connected. We do not use the picture.</p>
 <h2>Where your data goes</h2>
 <ul>
 <li>Your training data stays in your Hevy account. Roxcost does not store workouts on its server.</li>
-<li>So that nothing is saved twice, our server keeps a record of each save: whether it is a workout, a routine or an exercise added to your list, a random code for the save (for an exercise, which one it is) and another for each attempt, a fingerprint made from its content with a secret key, whether Hevy has it, the full id Hevy gave it, when it was sent and when the record last changed. It is filed under a code made from your Hevy account. It does not hold the exercises, results, weights or your name, but it is still data about you: it shows when you saved something.</li>
+<li>So that nothing is saved twice, our server keeps a record of each save: whether it is a workout or a routine, a random code for the save and another for each attempt, a fingerprint made from its content with a secret key, whether Hevy has it, the full id Hevy gave it, when it was sent and when the record last changed. It is filed under a code made from your Hevy account. It does not hold the exercises, results, weights or your name, but it is still data about you: it shows when you saved something.</li>
 <li>While we look for a save in your history, that record also holds the first 13 characters of each Hevy id we have read and the full id of up to two that could be the one we are looking for. They are removed when the search ends. If you leave a search half way, they stay until you finish it or the record is deleted.</li>
 <li>Each record is deleted 40 days after it last changed. Cloudflare stores it, and lets us restore that database as it was at any moment of the last 30 days. So for up to 30 days after that, a deleted record could still be recovered. We keep up to 500 records for each account.</li>
 <li>Our server passes requests between your browser and Hevy while you use the app. Request logging is turned off.</li>

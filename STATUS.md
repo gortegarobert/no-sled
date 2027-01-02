@@ -97,7 +97,7 @@ Found while designing, and corrected at the request of the owner. After one save
 
 ## The target inside each exercise
 
-Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is added to the athlete's own exercises, once for each account. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
+Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is an exercise of the athlete's own, one for each account: created by hand today, and by Roxcost if Hevy gives the permission. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
 
 ## Tests of the current code
 
@@ -185,7 +185,7 @@ Not repeated on the current code, or replaced.
 The OAuth app "No Sled" exists, created with a free Hevy account.
 
 - Redirect URI: `https://no-sled.iap-enlace.workers.dev/oauth/callback`
-- Scopes: `modify-workout`, `modify-routine`, `read-exercise`. **The owner has to change the last one to `modify-exercise`**, and then connect again. Until then a routine that needs an exercise of the athlete's own says that Hevy refused it, and can go without it
+- Scopes: `modify-workout`, `modify-routine`, `read-exercise`. The portal does not let the owner change them (tried on 2 January 2027). So the page does not add exercises: it says which ones to create by hand in Hevy, once, and then finds them. Adding them from Roxcost is written and off, until Hevy gives the app `modify-exercise` and `HEVY_ADDS_EXERCISES` is `yes`
 
 ## Deployment
 

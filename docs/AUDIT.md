@@ -13,7 +13,7 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 | Sign-in | `hevy.com/oauth/authorize` with `client_id`, `redirect_uri`, `state`. Scopes are fixed in the app settings, not in the URL | authentication |
 | Token | `POST hevy.com/api/token`. Valid 3,600 s. The code works once, for 10 minutes | authentication |
 | Identity | The token response includes `user_id` and `username` whatever the scopes, so `read-profile` is not needed | authentication |
-| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. `modify-exercise` includes reading exercises, and it is the one that creates them. Until 2 January 2027 the app asked for `read-exercise` | authentication |
+| Scopes | `modify-workout` includes reading workouts and history. `modify-routine` includes reading routines. `modify-exercise` includes reading exercises, and it is the one that creates them. Our app does not have it, and its scopes cannot be changed in the portal (owner, 2 January 2027) | authentication |
 | Page size | Workouts and routines 10, exercise templates 100 | docs |
 | Limits | 1,000 requests per 5 min per IP, 1,000 workouts per 24 h and 40 routines per 5 min per account. 429 has no body and no `Retry-After` | rate-limits |
 | Number types | `reps`, `distance_meters` and `duration_seconds` are integers. `weight_kg` is a number | docs |
@@ -87,7 +87,7 @@ Now what will not be sent is named before saving, in the title and in the first 
 
 What Hevy shows depends on the **type** of the exercise, and a type cannot be changed. Read in the public API reference on that day, and **not tried with a real account**:
 
-- `POST /v1/exercise_templates` creates an exercise of the athlete's own, with title, type, equipment and muscles. It needs the scope `modify-exercise`.
+- `POST /v1/exercise_templates` creates an exercise of the athlete's own, with title, type, equipment and muscles. It needs the scope `modify-exercise`, which our app does not have. So today the athlete creates it by hand: the [help pages](https://help.hevyapp.com/hc/en-us/articles/35700328894103-How-to-Create-Custom-Exercises-in-Hevy) have "Weight & Distance" among the types, and the type cannot be changed later. That this type is `short_distance_weight` in the API is deduced, not seen.
 - It answers 200 with `id` as a number, while the ids of the list are texts. So the id is never taken from that answer: the list is read again.
 - Free accounts can have 7. Error `exceeds-custom-exercise-limit`, 403.
 - It does not say that titles are unique, so not repeating one is up to us.

@@ -18,7 +18,7 @@ These are product decisions, not sports science.
 - **Nothing takes zero seconds.** A segment of less than a second cannot be completed, and a time cannot be corrected to zero.
 - **Work by time** is the time that the station took, not its target. If part of it was a rest, the athlete can type fewer seconds, never more.
 - **A load that was cleared** stays empty. The one of the plan does not come back.
-- **A routine** alternates a run and its station. Each exercise has its target in its own columns: distance and time for runs, SkiErg and RowErg (the pace and the estimate of the plan), metres for short distances, and repetitions. A note says the same and what it replaces. An exercise that Hevy does not have, or that it would show in kilometres, is added to the athlete's own list, once (`src/core/own.ts`). A station without an exercise is named before saving, and then the title and the notes say that the routine is incomplete.
+- **A routine** alternates a run and its station. Each exercise has its target in its own columns: distance and time for runs, SkiErg and RowErg (the pace and the estimate of the plan), metres for short distances, and repetitions. A note says the same and what it replaces. An exercise that Hevy does not have, or that it would show in kilometres, is an exercise of the athlete's own, created once (`src/core/own.ts`). A station without an exercise is named before saving, and then the title and the notes say that the routine is incomplete.
 - **Practice rounds:** three.
 - **A station without an option** is not work. In the race it has one tap to go on, its time is added to the pauses, and the session is partial.
 - **A time corrected by hand** says so in the result, in Hevy and in every comparison that uses it.

@@ -11,6 +11,8 @@
   "exports": { "WriteLedger": { "type": "durable-object", "storage": "sqlite" } },
   // Request logs would contain the OAuth code in the callback URL. Keep them off.
   "observability": { "enabled": false }
+  // The Hevy app has no permission to create exercises yet. Once it has modify-exercise, add:
+  //   "vars": { "HEVY_ADDS_EXERCISES": "yes" }
   // Secrets (set in the Cloudflare dashboard, never here):
   //   HEVY_CLIENT_ID, HEVY_CLIENT_SECRET, SESSION_KEY
 }

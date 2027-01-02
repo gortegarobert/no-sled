@@ -16,7 +16,7 @@ export class Browser {
   ledger = new LocalLedger();
   app;
   constructor(readonly mock = new MockHevy()) {
-    this.env = { HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'k'.repeat(48), ASSETS: { fetch: async () => new Response('<html>page</html>') }, LEDGER: this.ledger };
+    this.env = { HEVY_CLIENT_ID: 'mock-client', HEVY_CLIENT_SECRET: mock.secret, SESSION_KEY: 'k'.repeat(48), HEVY_ADDS_EXERCISES: 'yes', ASSETS: { fetch: async () => new Response('<html>page</html>') }, LEDGER: this.ledger };
     mock.now = () => this.time;
     this.app = createApp({ fetch: mock.fetch, now: () => this.time });
   }

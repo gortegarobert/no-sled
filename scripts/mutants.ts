@@ -177,7 +177,7 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "the time is not in the fingerprint", file: 'src/core/hevy.ts', from: "buildRoutine(plan, mapping, '0000000000', loads, timed)", to: "buildRoutine(plan, mapping, '0000000000', loads)", dies: "core own: a routine from before" },
   { id: 'own', what: "the time is not checked when it is read back", file: 'src/web/race.ts', from: "r.loads, got, r.timed)", to: "r.loads, got)", flows: "core own: every block", dies: "core own: every block" },
   { id: 'own', what: "burpees are read in kilometres", file: 'src/core/own.ts', from: "o.unit !== 'm' || t.type ===", to: "o.unit !== 'm' || Boolean(1) || t.type ===", dies: "core own: with the real" },
-  { id: 'own', what: "any exercise with the name is taken as ours", file: 'src/core/own.ts', from: "t.isCustom && t.type === x.exercise_type &&", to: "", dies: "core own: one of the athlete" },
+  { id: 'own', what: "any exercise with the name is taken as ours", file: 'src/core/own.ts', from: "t.isCustom && (t.type === x.exercise_type ||", to: "(Boolean(1) ||", dies: "core own: one of the athlete" },
   { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return json({ template: there });", to: "", dies: "core own: five" },
   { id: 'own', what: "an exercise whose answer was lost is added again at once", file: 'src/worker/app.ts', from: "if (from < c.op.at + QUIET_MS) return", to: "if (Boolean(0)) return", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise that was lost can never be added", file: 'src/worker/app.ts', from: "else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());", to: "", dies: "core own: a lost answer" },
@@ -187,7 +187,9 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "an exercise is added without a confirmation", file: 'src/worker/app.ts', from: "need(b.confirmed === true && typeof b.code === 'string'", to: "need(typeof b.code === 'string'", dies: "core own: only a code" },
   { id: 'own', what: "an exercise goes to another account", file: 'src/worker/app.ts', from: "if (b.account !== (await accountTag(env.SESSION_KEY, t.s.userId))) return json({ error: 'other_account' }, 409);\n      code", to: "code", dies: "core own: only a code" },
   { id: 'own', what: "what will be added is not said", file: 'src/web/race.ts', from: "const first = fresh.length ?", to: "const first = Boolean(0) ?", flows: "core own: every block", dies: "core own: every block" },
-  { id: 'own', what: "after a refusal it is offered again", file: 'src/web/race.ts', from: "refused: ['forbidden', 'exercise_limit'].includes(why)", to: "refused: Boolean(0)", flows: "core own: if Hevy refuses", dies: "core own: if Hevy refuses" },
+  { id: 'own', what: "after a refusal it is offered again", file: 'src/web/race.ts', from: "refused: ['forbidden', 'exercise_limit'].includes(why) ? why", to: "refused: Boolean(0) ? why", flows: "core own: if Hevy refuses", dies: "core own: if Hevy refuses" },
+  { id: 'own', what: 'without the permission it is offered all the same', file: 'src/web/race.ts', from: '!!me.adds && !refused()', to: '!refused()', flows: 'core own: without the permission', dies: 'core own: without the permission' },
+  { id: 'own', what: 'it tries to add one without the permission', file: 'src/worker/app.ts', from: "if (env.HEVY_ADDS_EXERCISES !== 'yes') return", to: 'if (Boolean(0)) return', dies: 'core own: only a code' },
   { id: 'own', what: "the pace is not in the saved plan", file: 'src/web/race.ts', from: "return { input: p.input,", to: "return { input: planOf(draft.setup).input,", flows: "pace: it changes", dies: "pace: it changes" },
 ];
 

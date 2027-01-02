@@ -25,7 +25,12 @@ export function ownExercise(code: string): OwnExercise | null {
   return s && { title: s[4] ?? optionByCode(code)!.name, exercise_type: s[0], equipment_category: s[1], muscle_group: s[2], other_muscles: s[3] ?? [] };
 }
 /** The one that is already in the athlete's list: their own, with this name and this type. */
-export const findOwn = (x: OwnExercise, list: readonly Template[]): Template | null => list.find((t) => t.isCustom && t.type === x.exercise_type && t.title.trim().toLowerCase() === x.title.toLowerCase()) ?? null;
+/** Repetitions without a load have two types, and an athlete who creates it by hand may choose either. */
+const BODY = ['reps_only', 'bodyweight_reps'];
+export const findOwn = (x: OwnExercise, list: readonly Template[]): Template | null => list.find((t) => t.isCustom && (t.type === x.exercise_type || (BODY.includes(t.type) && BODY.includes(x.exercise_type))) && t.title.trim().toLowerCase() === x.title.toLowerCase()) ?? null;
+
+/** The names of the types in the Hevy app, from its help pages. For whoever creates the exercise by hand. */
+export const TYPE_NAME: Record<string, string> = { short_distance_weight: 'Weight & Distance', weight_reps: 'Weight & Reps', reps_only: 'Bodyweight Reps', duration: 'Duration', weight_duration: 'Duration & Weight' };
 
 /** Machines that count metres in the hundreds, as a run does. Hevy shows them in kilometres, with their time. */
 const ERGS = ['ski', 'row'];

@@ -50,7 +50,7 @@ async function start(worker, storage, b = new Browser()) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [{ type: 'ESModule', path: 'clock.js', contents: CLOCK }, { type: 'ESModule', path: 'worker.js', contents: worker }],
     compatibilityDate: /"compatibility_date": "([\d-]+)"/.exec(readFileSync('wrangler.jsonc', 'utf8'))[1],
-    bindings: { HEVY_CLIENT_ID: b.env.HEVY_CLIENT_ID, HEVY_CLIENT_SECRET: b.env.HEVY_CLIENT_SECRET, SESSION_KEY: b.env.SESSION_KEY },
+    bindings: { HEVY_CLIENT_ID: b.env.HEVY_CLIENT_ID, HEVY_CLIENT_SECRET: b.env.HEVY_CLIENT_SECRET, SESSION_KEY: b.env.SESSION_KEY, HEVY_ADDS_EXERCISES: 'yes' },
     serviceBindings: { ASSETS: () => new MfResponse('page') },
     durableObjects: { LEDGER: { className: 'WriteLedger', useSQLite: true } },
     ...(storage ? { resourcePersistencePath: storage } : {}),
