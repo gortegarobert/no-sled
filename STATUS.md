@@ -101,7 +101,7 @@ On `715b275` the owner saw twice that we could not tell if the exercise had been
 
 | | |
 | --- | --- |
-| Cause | The reference of Hevy says that the answer is JSON with a number. Two other public clients of the API report that it is the id alone, as plain text. Our code took that for a lost answer. Each try got one exercise further. **The status and the body have not been seen in our own account yet** |
+| Cause | The reference of Hevy says that the answer is JSON with a number. Two other public clients of the API report that it is the id alone, as plain text. Our code took that for a lost answer. Each try got one exercise further: after the second one, the page found both in the list of Hevy. **The status and the body have not been seen in our own account yet** |
 | Why the tests passed | The simulated Hevy copied the reference |
 | Now | An answer of success counts as created, and the exercise is used by its id. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
 
@@ -111,7 +111,7 @@ Asked by the owner on 2 January 2027, after seeing the first real routine: a not
 
 ## Tests of the current code
 
-Run on the commit CODE. After it, only this file and the script of the pictures changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `3654ecb`. After it, only this file and the script of the pictures changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
@@ -120,7 +120,7 @@ On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 | `npm test` | Simulated Hevy, Node | 287 of 287 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 15 of 15 |
-| `npm run test:browser`: 135 checks at 320, 390 and 430 px, the network guard among them. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 405 of 405 |
+| `npm run test:browser`: 134 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 403 of 403 |
 | `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 178 of 178 caught |
 | This change with a real Hevy account: the corrected routine above all, whether Hevy gives back the notes of its exercises, and whether it creates the two exercises with the type that is asked for | | **Not done** |
 | On a physical phone: a whole race in real time, locked screen, screen kept on, fonts of iPhone and Android | | **Not reported** |
