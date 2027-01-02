@@ -80,8 +80,10 @@ const workout = (w: Raw): SavedWorkout => ({
   id: String(w.id), title: text(w.title), description: typeof w.description === 'string' ? w.description : null, start_time: text(w.start_time), end_time: text(w.end_time), exercises: exercises(w),
   ...missing({ title: typeof w.title === 'string', description: w.description === null || typeof w.description === 'string', start_time: isDate(w.start_time), exercises: w.exercises.every(isExercise) }),
 });
+/** The notes of an exercise as one text. Of the routines only, because the id of a save is there. */
+const notesOf = (e: Raw): string => (Array.isArray(e.pinned_notes) ? e.pinned_notes.map((n: Raw | null) => text(n?.content)).join('\n') : text(e.notes));
 const routine = (r: Raw): SavedRoutine => ({
-  id: String(r.id), title: text(r.title), created_at: text(r.created_at), exercises: exercises(r),
+  id: String(r.id), title: text(r.title), created_at: text(r.created_at), exercises: exercises(r).map((e, i) => ({ ...e, notes: notesOf(r.exercises[i]) })),
   ...missing({ title: typeof r.title === 'string', created_at: isDate(r.created_at), exercises: r.exercises.every(isExercise) }),
 });
 export const PAGE_SIZE = 10;

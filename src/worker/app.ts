@@ -1,8 +1,8 @@
-import { DIVISIONS, FORMATS, MINUTES, STATIONS, type Format, type StationNo } from '../core/rules.ts';
+import { DIVISIONS, FORMATS, MINUTES, STATIONS, type StationNo } from '../core/rules.ts';
 import { ALL_GEAR } from '../core/stations.ts';
 import { RUN_MODES, buildPlan, type PlanInput } from '../core/plan.ts';
 import { ID_PATTERN, validateRecord } from '../core/marker.ts';
-import { buildRoutine, buildWorkout, contentText, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
+import { buildRoutine, buildWorkout, routineContent, workoutContent, type Mapping, type RoutinePayload, type Template, type WorkoutPayload } from '../core/hevy.ts';
 import { isVague, nearCode, routineEvidence, workoutEvidence, type Evidence, type SavedRoutine } from '../core/reconcile.ts';
 import type { SavedWorkout } from '../core/hevy.ts';
 import { HISTORY_WEEKS } from '../core/loads.ts';
@@ -194,7 +194,7 @@ export function createApp(deps: Deps) {
       need(sentAt === undefined || (Number.isInteger(sentAt) && (sentAt as number) > 0));
       need(accept === undefined || (typeof accept === 'string' && TEMPLATE_ID.test(accept)));
       if (body.account !== (await accountTag(env.SESSION_KEY, s.userId))) return json({ error: 'other_account' }, 409);
-      let id: string, old = false, format: Format, build: (id: string) => WorkoutPayload | RoutinePayload;
+      let id: string, old = false, content: string, build: (id: string) => WorkoutPayload | RoutinePayload;
       if (kind === 'workout') {
         const b = keysOnly(body, ['account', 'confirmed', 'performed', 'record', 'mapping']);
         // The athlete confirms the save, and confirms that the work was really done.
@@ -202,18 +202,18 @@ export function createApp(deps: Deps) {
         const record = validateRecord(b.record), mapping = mappingOf(b.mapping), start = record.startedAt * 1000;
         need(start <= deps.now() + 60_000);
         old = start < deps.now() - MAX_AGE_MS;
-        id = record.id; format = record.format; build = (x) => buildWorkout({ ...record, id: x }, mapping);
+        id = record.id; build = (x) => buildWorkout({ ...record, id: x }, mapping); content = workoutContent(buildWorkout({ ...record, id: '0000000000' }, mapping), record.format);
       } else {
         const b = keysOnly(body, ['account', 'confirmed', 'id', 'plan', 'mapping', 'loads']);
         need(typeof b.id === 'string' && ID_PATTERN.test(b.id));
         const plan = planOf(b.plan), mapping = mappingOf(b.mapping), loads = loadsOf(b.loads);
-        id = b.id as string; format = plan.input.format; build = (x) => buildRoutine(plan, mapping, x, loads);
+        id = b.id as string; build = (x) => buildRoutine(plan, mapping, x, loads); content = routineContent(plan, mapping, loads);
       }
       build(id);
       return {
         kind, id, build, old, accept: accept as string | undefined, sentAt: Math.min((sentAt as number | undefined) ?? deps.now(), deps.now()),
         // The content without the id, so the same workout is recognised under another one.
-        print: await tag(env.SESSION_KEY, 'content', contentText(build('0000000000'), format), 16),
+        print: await tag(env.SESSION_KEY, 'content', content, 16),
         hevy: hevy(deps.fetch, s.token), ledger: ledgerOf(env.LEDGER, await tag(env.SESSION_KEY, 'ledger', s.userId, 32)),
       };
     } catch (e) {
@@ -373,8 +373,9 @@ export function createApp(deps: Deps) {
     if (path === '/api/workouts') return json(await h.workouts(page));
     if (path === '/api/workouts/count') return json({ count: await h.workoutCount() });
     if (path === '/api/routines') return json(await h.routines(page));
-    const [, kind, id] = path.match(/^\/api\/(workouts|history)\/([A-Za-z0-9-]{1,64})$/) ?? [];
+    const [, kind, id] = path.match(/^\/api\/(workouts|routines|history)\/([A-Za-z0-9-]{1,64})$/) ?? [];
     if (kind === 'workouts') return json(await h.workout(id!));
+    if (kind === 'routines') return json(await h.routine(id!));
     if (kind === 'history') return json(await h.history(id!, new Date(deps.now() - HISTORY_WEEKS * 7 * 86_400_000).toISOString()));
     return json({ error: 'not_found' }, 404);
   }

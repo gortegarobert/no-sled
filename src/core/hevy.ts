@@ -1,6 +1,6 @@
 import { DIVISION_LABEL, FORMAT_LABEL, STATIONS, STATION_NAME, isPracticeFormat, runDistanceM, type Format, type StationNo, type Unit } from './rules.ts';
 import { optionByCode, type StationOption } from './stations.ts';
-import type { Plan } from './plan.ts';
+import type { Plan, PlannedStation } from './plan.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from './segments.ts';
 import { checksum, decodeMarker, encodeMarker } from './marker.ts';
 
@@ -53,7 +53,7 @@ export interface WorkoutPayload {
 export interface RoutinePayload {
   routine: {
     title: string; folder_id: null; notes: string;
-    exercises: { exercise_template_id: string; superset_id: null; rest_seconds: number; sets: HevySet[] }[];
+    exercises: { exercise_template_id: string; superset_id: null; rest_seconds: number; pinned_notes: { content: string }[]; sets: HevySet[] }[];
   };
 }
 
@@ -146,42 +146,103 @@ export function buildWorkout(r: SessionRecord, mapping: Mapping): WorkoutPayload
   };
 }
 
+/** What a routine cannot carry as an exercise, and why. Nobody saves one without being told this first. */
+export interface Gap { station: StationNo | null; name: string; why: 'no_option' | 'not_chosen' }
+export function routineGaps(plan: Plan, mapping: Mapping): Gap[] {
+  return [
+    ...(mapping.run ? [] : [{ station: null, name: 'the eight runs', why: 'not_chosen' as const }]),
+    ...plan.stations.flatMap((s): Gap[] => (!s.option || !s.target ? [{ station: s.station, name: STATION_NAME[s.station], why: 'no_option' }]
+      : mapping.stations[s.station] ? [] : [{ station: s.station, name: s.option.name, why: 'not_chosen' }])),
+  ];
+}
+/** Without one of these, the title says so too, because it is what Hevy shows in the list. */
+export const routineTitle = (plan: Plan, incomplete: boolean) => `No Sled ${FORMAT_LABEL[plan.input.format]} · ${DIVISION_LABEL[plan.input.division]}${incomplete ? ' · incomplete' : ''}`;
 /**
- * Hevy does not return routine notes, so the code in the title is what makes a routine findable
- * later. It is the whole id: with only four characters, two routines could carry the same one.
+ * Hevy does not return the notes of a routine, but it does return those of its exercises. The id goes
+ * in a note of its own at the last exercise, so that the routine can be found later and its title can
+ * be read. It is the whole id: with only four characters, two routines could carry the same one.
  */
-export const routineTitle = (plan: Plan, id: string) => `No Sled ${FORMAT_LABEL[plan.input.format]} #${id}`;
+export const codeNote = (id: string) => `Roxcost code #${id}. It only helps Roxcost find this routine.`;
+
+const plannedText = (unit: Unit, value: number) => (unit === 'm' ? `${value.toLocaleString('en-US')} m` : unit === 'reps' ? `${value} reps` : `${clock(value)} min of work`);
+type Loads = Partial<Record<StationNo, number | null>>;
+/** A load that was given counts as it is, also when the athlete left it blank. */
+const loadFor = (s: PlannedStation, loads: Loads) => (!s.option || s.option.load === 'level' || s.option.load === 'none' ? null : s.station in loads ? loads[s.station] ?? null : s.loadKg);
+function stationText(s: PlannedStation, loads: Loads): string {
+  const o = s.option!, kg = loadFor(s, loads);
+  return `${o.name}, ${plannedText(s.target!.unit, s.target!.value)}${kg !== null ? ` at ${kg} kg${perHandText(o)}` : o.load === 'race' || o.load === 'self' ? ', no load set' : ''}`;
+}
+/** One exercise of a routine. `target` is what the athlete confirms: the amount and the load, or that there is none. */
+export interface Step { name: string; target: string; template: Template; set: HevySet; notes: string[] }
+/** Run, station, run, station, in race order. A station that is not an exercise stays in the note of its run. */
+export function routineSteps(plan: Plan, mapping: Mapping, loads: Loads): Step[] {
+  const steps: Step[] = [], run = plannedText('m', plan.runM);
+  for (const s of plan.stations) {
+    const t = s.option && s.target ? mapping.stations[s.station] : null;
+    const lost = t ? '' : s.option && s.target ? `Then station ${s.station}: ${stationText(s, loads)}. It is not an exercise in this routine, so do it from this note.` : `Station ${s.station}, ${STATION_NAME[s.station]}, has nothing to do with this gear.`;
+    if (mapping.run) steps.push({ name: `Run ${s.station}`, target: run, template: mapping.run, set: setFor(mapping.run, { unit: 'm', value: plan.runM, loadKg: null }, null), notes: [[`Run ${s.station} of 8: ${run}.`, lost].filter(Boolean).join(' ')] });
+    if (!t || !s.option || !s.target) continue;
+    if (!canHold(t, s.target.unit)) throw new TypeError(`"${t.title}" cannot store ${s.target.unit} for station ${s.station}`);
+    steps.push({
+      name: `${s.option.name}, station ${s.station}`, target: stationText(s, loads).slice(s.option.name.length + 2), template: t, set: setFor(t, { ...s.target, loadKg: loadFor(s, loads) }, null),
+      notes: [[mapping.run ? '' : `First run ${run}.`, `Station ${s.station} of 8: ${stationText(s, loads)}.`, s.option.basis === 'race' ? '' : `In place of ${STATION_NAME[s.station]}. Own target, not a conversion.`].filter(Boolean).join(' ')],
+    });
+  }
+  return steps;
+}
+function routineNotes(plan: Plan, mapping: Mapping, loads: Loads, gaps: readonly Gap[]): string {
+  const run = plannedText('m', plan.runM);
+  return [
+    // First, because Hevy folds the notes after two lines.
+    ...(gaps.length ? [`INCOMPLETE. Not an exercise in this routine: ${gaps.map((g) => (g.station ? `${g.station}. ${g.name}` : g.name)).join('; ')}.`, ''] : []),
+    `Roxcost ${FORMAT_LABEL[plan.input.format]}${isPracticeFormat(plan.input.format) ? ' practice' : ''} simulation, ${DIVISION_LABEL[plan.input.division]}. A run and then a station, eight times, in this order. Targets are editable starting points.`, '',
+    ...plan.stations.map((s) => {
+      if (!s.option || !s.target) return `${s.station}. Run ${run}, then ${STATION_NAME[s.station]}: no option with this gear`;
+      const t = mapping.stations[s.station];
+      const notes = [s.option.basis === 'race' ? '' : `in place of ${STATION_NAME[s.station]}`, s.target.basis === 'independent' ? 'own target, not a conversion' : '', !t ? 'not an exercise in this routine' : otherName(s.option, t) ? `logged under "${t.title}"` : ''].filter(Boolean);
+      return `${s.station}. Run ${run}, then ${stationText(s, loads)}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+    }),
+  ].join('\n');
+}
+export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Loads = {}): RoutinePayload {
+  const steps = routineSteps(plan, mapping, loads), gaps = routineGaps(plan, mapping);
+  if (!steps.length) throw new TypeError('Nothing in this plan matches a Hevy exercise yet');
+  steps.at(-1)!.notes.push(codeNote(id));
+  return { routine: { title: routineTitle(plan, gaps.length > 0), folder_id: null, notes: routineNotes(plan, mapping, loads, gaps),
+    exercises: steps.map((s) => ({ exercise_template_id: s.template.id, superset_id: null, rest_seconds: 0, pinned_notes: s.notes.map((content) => ({ content })), sets: [s.set] })) } };
+}
+/**
+ * What Hevy did not keep of a routine that it said it had created: exercises that are not there, in
+ * their order, and targets that came back different. Both empty means that it has all of them.
+ */
+export function verifyRoutine(plan: Plan, mapping: Mapping, loads: Loads, got: { exercises: readonly SavedExercise[] }): { sent: number; missing: string[]; changed: string[]; extra: number } {
+  const steps = routineSteps(plan, mapping, loads), missing: string[] = [], changed: string[] = [];
+  let at = 0;
+  for (const s of steps) {
+    const g = got.exercises[at];
+    if (g?.exercise_template_id !== s.template.id) { missing.push(s.name); continue; }
+    at++;
+    if (g.sets.length !== 1 || setText(g.sets[0]!) !== setText(s.set)) changed.push(s.name);
+  }
+  return { sent: steps.length, missing, changed, extra: got.exercises.length - at };
+}
 
 /**
  * The content of a save as one text, for its fingerprint in the register. It is built with an id of
  * zeros, so the same workout is recognised under another id.
  *
- * The titles are not content. They are written here as commit 5d07e2f wrote them, whatever they look
- * like today, because rows with that fingerprint are on record and any other text would turn those
- * saves into a conflict. Do not change this: test/reaudit2.test.ts holds fingerprints of that version.
+ * Titles and the notes of a routine are not content. They are written here as commit 5d07e2f wrote
+ * them, whatever they look like today, because rows with that fingerprint are on record and any other
+ * text would turn those saves into a conflict. Do not change this: test/reaudit2.test.ts holds
+ * fingerprints of that version.
  */
-/** Added to the notes of routines after that commit. Names have no brackets (see template() in app.ts). */
-const LOGGED = / \[logged under [^\]\n]*\]/g;
 const TITLED: Record<Format, string> = { F: 'Full', H: 'Half', Q: 'Quarter' };
-export const contentText = (p: WorkoutPayload | RoutinePayload, format: Format): string => 'workout' in p
-  ? `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`
-  : `routine:${JSON.stringify({ routine: { ...p.routine, notes: p.routine.notes.replace(LOGGED, ''), title: `No Sled ${TITLED[format]} #0000` } })}`;
-
-export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Partial<Record<StationNo, number | null>> = {}): RoutinePayload {
-  const exercises: RoutinePayload['routine']['exercises'] = [];
-  const notes = ['Created by No Sled. Targets are editable starting points.', ''];
-  for (const s of plan.stations) {
-    if (mapping.run) exercises.push({ exercise_template_id: mapping.run.id, superset_id: null, rest_seconds: 0, sets: [setFor(mapping.run, { unit: 'm', value: plan.runM, loadKg: null }, null)] });
-    if (!s.option || !s.target) { notes.push(`${s.station}. ${STATION_NAME[s.station]}: no option with this gear`); continue; }
-    const t = mapping.stations[s.station];
-    const loadKg = s.option.load === 'level' || s.option.load === 'none' ? null : loads[s.station] ?? s.loadKg;
-    notes.push(`${s.station}. ${s.option.name}: ${amount(s.target.unit, s.target.value)}${s.target.basis === 'independent' ? ' (own target, not a conversion)' : ''}${t ? '' : ' (not in the exercise list)'}${otherName(s.option, t) ? ` [logged under ${t!.title}]` : ''}`);
-    if (!t) continue;
-    if (!canHold(t, s.target.unit)) throw new TypeError(`"${t.title}" cannot store ${s.target.unit} for station ${s.station}`);
-    exercises.push({ exercise_template_id: t.id, superset_id: null, rest_seconds: 0, sets: [setFor(t, { ...s.target, loadKg }, null)] });
-  }
-  if (!exercises.length) throw new TypeError('Nothing in this plan matches a Hevy exercise yet');
-  return { routine: { title: routineTitle(plan, id), folder_id: null, notes: notes.join('\n'), exercises } };
+export const workoutContent = (p: WorkoutPayload, format: Format): string => `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`;
+export function routineContent(plan: Plan, mapping: Mapping, loads: Loads = {}): string {
+  const p = buildRoutine(plan, mapping, '0000000000', loads).routine, format = plan.input.format;
+  const notes = ['Created by No Sled. Targets are editable starting points.', '', ...plan.stations.map((s) => (!s.option || !s.target ? `${s.station}. ${STATION_NAME[s.station]}: no option with this gear`
+    : `${s.station}. ${s.option.name}: ${amount(s.target.unit, s.target.value)}${s.target.basis === 'independent' ? ' (own target, not a conversion)' : ''}${mapping.stations[s.station] ? '' : ' (not in the exercise list)'}`))].join('\n');
+  return `routine:${JSON.stringify({ routine: { title: `No Sled ${TITLED[format]} #0000`, folder_id: p.folder_id, notes, exercises: p.exercises.map(({ pinned_notes: _, ...e }) => e) } })}`;
 }
 
 // ---------------------------------------------------------------- reading back
@@ -189,7 +250,7 @@ export interface SavedSet {
   type?: string | null; distance_meters: number | null; duration_seconds: number | null; reps: number | null;
   weight_kg: number | null; rpe?: number | null;
 }
-export interface SavedExercise { exercise_template_id: string; title?: string; sets: SavedSet[] }
+export interface SavedExercise { exercise_template_id: string; title?: string; sets: SavedSet[]; /** Only in routines. */ notes?: string }
 /** What Hevy sent without a value that can be read. Absent if everything could be. */
 export type Unreadable = 'title' | 'description' | 'start_time' | 'created_at' | 'exercises';
 export interface SavedWorkout {

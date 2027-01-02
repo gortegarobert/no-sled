@@ -7,6 +7,7 @@ import { missingData } from '../core/netblock.ts';
 import { FRACTION, type Format, type StationNo, type Unit } from '../core/rules.ts';
 import { DEFINITE_REFUSALS, reduceSave, type SaveEvent } from '../core/save.ts';
 import { keyOf, leave, load, nothing, save, startedAgain, sweep, unresolved, type Kept, type Op, type Step } from './keep.ts';
+import { cameElsewhere, leftElsewhere } from './session.ts';
 import { READING, WORDS, ended, notComparable, stillWaiting, unsettled, unverified } from './words.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -156,7 +157,7 @@ async function connect() {
   const account = me.account ?? null;
   if (account !== owner) {
     if (owner) gone(account ? 'other_account' : 'reauth'); else if (!(q && told[q])) $('notice').textContent = '';
-    if (account) show(account);
+    if (account) { cameElsewhere(disk, account, Date.now()); show(account); }
   }
   $('logout').hidden = !me.connected; $('connect').hidden = me.connected;
   if (me.connected) { mark('s1', true, 'Connected'); paint('s1', true, `Connected as ${me.username}`); } else paint('s1', null, 'Not connected');
@@ -169,6 +170,8 @@ $('logout').onclick = async () => {
   if (owner) {
     const at = closed.account === owner ? closed.at ?? null : null;
     if (depart(at)) text = stillWaiting(remembered);
+    // The session of /race is of the same account, and Disconnect means the same there.
+    leftElsewhere(disk, owner, Date.now());
     tell({ left: owner, at });
   }
   show(null);
