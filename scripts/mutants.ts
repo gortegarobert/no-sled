@@ -178,7 +178,7 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "the time is not checked when it is read back", file: 'src/web/race.ts', from: "r.loads, got, r.timed)", to: "r.loads, got)", flows: "core own: every block", dies: "core own: every block" },
   { id: 'own', what: "burpees are read in kilometres", file: 'src/core/own.ts', from: "o.unit !== 'm' || t.type ===", to: "o.unit !== 'm' || Boolean(1) || t.type ===", dies: "core own: with the real" },
   { id: 'own', what: "any exercise with the name is taken as ours", file: 'src/core/own.ts', from: "t.isCustom && (t.type === x.exercise_type ||", to: "(Boolean(1) ||", dies: "core own: one of the athlete" },
-  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return reply({ template: there });", to: "", dies: "core own: five" },
+  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return reply({ template: there });", to: "", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise whose answer was lost is added again at once", file: 'src/worker/app.ts', from: "if (from < c.op.at + QUIET_MS) return", to: "if (Boolean(0)) return", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise that was lost can never be added", file: 'src/worker/app.ts', from: "else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());", to: "", dies: "core own: a lost answer" },
   { id: 'own', what: "a lost answer counts as a refusal of the exercise", file: 'src/worker/app.ts', from: "lost ? 'unknown' : 'refused'", to: "'refused'", dies: "core own: a lost answer" },
@@ -214,18 +214,18 @@ function newCopy() {
 }
 interface Failure { test: string; why: string }
 /** null if everything passed. Otherwise every test that failed, and the first line of its reason. */
-const node = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<Failure[] | null>((done) => {
-  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout: 300_000 }, (error, out, err) => {
+const node = (cwd: string, args: string[], env: Record<string, string> = {}, timeout = 300_000) => new Promise<Failure[] | null>((done) => {
+  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout }, (error, out, err) => {
     if (!error) return done(null);
     const text = out.replace(/\r\n/g, '\n'), from = Math.max(0, text.indexOf('✖ failing tests'));
     const all = [...text.slice(from).matchAll(/^(?:✖|FAIL +\d+) +(.+?)(?: \([\d.]+ms\))?\n +(.+)$/gm)].map((m) => ({ test: m[1]!, why: m[2]! }));
-    done(all.length ? all : [{ test: 'no test ran', why: (err || out).trim().split('\n').at(-1)! }]);
+    done(all.length ? all : [{ test: 'no test ran', why: error.killed ? `it took more than ${timeout / 1000} s` : (err || out).trim().split('\n').at(-1)! }]);
   });
 });
 /** The failure that shows that this bug was noticed, and not that something else went wrong. */
 const noticed = (m: Mutant, all: Failure[]) => all.find((f) => /^AssertionError\b/.test(f.why) && (!m.dies || f.test.startsWith(m.dies)));
 const engine = (cwd: string) => node(cwd, ['--import', 'tsx', '--test', '--test-reporter=spec', ...TESTS]);
-const page = async (cwd: string, flows: string) => (await node(cwd, ['scripts/build.mjs'])) ?? node(cwd, ['--import', 'tsx', 'scripts/browser-check.ts'], { ONLY: flows, WIDTHS: '390' });
+const page = async (cwd: string, flows: string, timeout?: number) => (await node(cwd, ['scripts/build.mjs'])) ?? node(cwd, ['--import', 'tsx', 'scripts/browser-check.ts'], { ONLY: flows, WIDTHS: '390' }, timeout);
 
 const jobs = Number(process.env.JOBS) || Math.max(1, Math.min(4, Math.floor(availableParallelism() / 3)));
 let missed = 0;
@@ -235,7 +235,7 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,pace:,race:,alone:,result:,save:,routine:,catalogue:,history: ,accounts:,core ') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,pace:,race:,alone:,result:,save:,routine:,catalogue:,history: ,accounts:,core ', 900_000) : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
@@ -247,6 +247,6 @@ try {
       console.log(`${f ? 'caught' : 'MISSED'}  ${m.id}  ${m.what}  <- ${f ? `${f.test}: ${f.why}` : by ? `only ${by[0]!.test}: ${by[0]!.why}` : 'every test passed'}`);
     }
   }));
-} finally { for (const c of copies) rmSync(c, { recursive: true, force: true }); }
+} finally { for (const c of copies) try { rmSync(c, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { console.error(`Left behind, still in use: ${c}`); } }
 console.log(`\n${list.length - missed} of ${list.length} deliberate bugs were caught.`);
 if (missed) process.exitCode = 1;

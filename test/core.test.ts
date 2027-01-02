@@ -207,31 +207,31 @@ test('core own: two routines in a row with the treadmill push add it once, and b
 test('core own: a lost answer is looked up, and only two minutes later can it be tried again', async () => {
   const b = new Browser(), s = await b.connect(); b.mock.fault = 'drop_after'; assert.equal((await add(b, s)).body.error, 'unknown_outcome'); b.mock.fault = null;
   const [x] = b.mock.own.splice(0); let r = await add(b, s); assert.deepEqual([r.res.status, r.body.error], [409, 'pending']); assert.ok(r.body.waitS > 0 && r.body.waitS <= 120);
-  b.mock.own.push(x); r = await add(b, s); assert.deepEqual([r.res.status, r.body.template.id, b.mock.added().length], [200, x.id, 1]);
+  b.mock.own.push(x); r = await add(b, s); assert.deepEqual([r.res.status, r.body.template?.id, b.mock.added().length], [200, x.id, 1]);
   b.mock.own = []; b.time += 119_000; assert.equal((await add(b, s)).body.error, 'pending'); b.time += 2_000; assert.equal((await add(b, s)).res.status, 201); assert.deepEqual([b.mock.own.length, b.mock.added().length], [1, 2]);
   b.mock.own = []; b.time += 121_000; assert.equal((await add(b, s)).res.status, 201, 'one that the athlete deleted in Hevy'); assert.equal(b.mock.added().length, 3);
 });
 test('core own: an answer of success means created, whatever its body, also when the list is late', async () => {
   for (const as of ['text', 'quoted', 'object', 'number', 'empty', 'html'] as const) {
     const b = new Browser(), s = await b.connect(); b.mock.createdAs = as; b.mock.createdStatus = 201;
-    const r = await add(b, s); assert.deepEqual([r.res.status, r.body.template?.id, r.body.template?.type], [201, 'own-1', 'short_distance_weight'], as); assert.equal((await add(b, s)).body.template.id, 'own-1'); assert.equal(b.mock.added().length, 1);
+    const r = await add(b, s); assert.deepEqual([r.res.status, r.body.template?.id, r.body.template?.type], [201, 'own-1', 'short_distance_weight'], as); assert.equal((await add(b, s)).body.template?.id, 'own-1'); assert.equal(b.mock.added().length, 1);
   }
   const b = new Browser(), s = await b.connect(); b.mock.listsOwn = false;
-  assert.equal((await add(b, s)).body.template.id, 'own-1'); b.time += 600_000; assert.equal((await add(b, s)).body.template.id, 'own-1', 'its id is in the register'); assert.equal(b.mock.added().length, 1);
+  assert.equal((await add(b, s)).body.template?.id, 'own-1'); b.time += 600_000; assert.equal((await add(b, s)).body.template?.id, 'own-1', 'its id is in the register'); assert.equal(b.mock.added().length, 1);
   b.mock.own = []; assert.equal((await add(b, s)).res.status, 201, 'deleted in Hevy'); assert.equal(b.mock.added().length, 2);
-  const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; c.mock.createdAs = 'empty'; assert.equal((await add(c, t)).body.error, 'pending'); c.mock.listsOwn = true; assert.equal((await add(c, t)).body.template.id, 'own-1'); assert.equal(c.mock.added().length, 1);
+  const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; c.mock.createdAs = 'empty'; assert.equal((await add(c, t)).body.error, 'pending'); c.mock.listsOwn = true; assert.equal((await add(c, t)).body.template?.id, 'own-1'); assert.equal(c.mock.added().length, 1);
 });
 test('core own: what Hevy answered is said as a status and a shape, and never its contents', async () => {
   const b = new Browser(), s = await b.connect(); let r = await add(b, s);
-  assert.match(r.body.seen[0], /^list: \d+ exercises, 0 of your own, 0 with this name$/); assert.equal(r.body.seen[1], 'create: 200, text/plain, not JSON, text of 5 characters that looks like an id'); assert.match(r.body.seen[2], /^read by id: 200, application\/json, JSON, \{id: text of 5 characters, title: /);
+  assert.match(r.body.seen?.[0] ?? '', /^list: \d+ exercises, 0 of your own, 0 with this name$/); assert.equal(r.body.seen?.[1], 'create: 200, text/plain, not JSON, text of 5 characters that looks like an id'); assert.match(r.body.seen?.[2] ?? '', /^read by id: 200, application\/json, JSON, \{id: text of 5 characters, title: /);
   const c = new Browser(), t = await c.connect(); c.mock.createFails = 500; r = await add(c, t); assert.deepEqual([r.res.status, r.body.error], [502, 'unknown_outcome']);
-  assert.equal(r.body.seen[1], 'create: 500, application/json, JSON, {error: "Internal error", message: "Failed for … …"}'); assert.equal(c.mock.own.length, 0);
-  c.mock.createFails = 400; c.time += 121_000; r = await add(c, t); assert.equal(r.body.error, 'invalid'); assert.match(r.body.seen[1], /^create: 400/);
-  c.mock.createFails = null; c.mock.canAddExercises = false; r = await add(c, t); assert.equal(r.body.error, 'forbidden'); assert.match(r.body.seen[1], /^create: 403.*insufficient_scope/);
+  assert.equal(r.body.seen?.[1], 'create: 500, application/json, JSON, {error: "Internal error", message: "Failed for … …"}'); assert.equal(c.mock.own.length, 0);
+  c.mock.createFails = 400; c.time += 121_000; r = await add(c, t); assert.equal(r.body.error, 'invalid'); assert.match(r.body.seen?.[1] ?? '', /^create: 400/);
+  c.mock.createFails = null; c.mock.canAddExercises = false; r = await add(c, t); assert.equal(r.body.error, 'forbidden'); assert.match(r.body.seen?.[1] ?? '', /^create: 403.*insufficient_scope/);
   assert.equal(described(200, null, ''), '200, no type, empty'); assert.doesNotMatch(described(500, 'text/html', 'Bearer abc of ana@example.com'), /abc|ana/); assert.doesNotMatch(described(500, 'application/json', JSON.stringify({ message: 'see https://x.test/?code=abc for ana@example.com', user: 'ana' })), /abc|ana|x\.test/);
 });
 test('core own: one with our name and another type is not copied', async () => {
-  const b = new Browser(), s = await b.connect(); await add(b, s); b.mock.own[0].type = 'weight_reps'; const r = await add(b, s); assert.deepEqual([r.res.status, r.body.error, b.mock.added().length], [409, 'exercise_type', 1]); assert.match(r.body.seen[0], /1 with this name \(weight_reps, your own\)/);
+  const b = new Browser(), s = await b.connect(); await add(b, s); b.mock.own[0].type = 'weight_reps'; const r = await add(b, s); assert.deepEqual([r.res.status, r.body.error, b.mock.added().length], [409, 'exercise_type', 1]); assert.match(r.body.seen?.[0] ?? '', /1 with this name \(weight_reps, your own\)/);
 });
 test('core own: without the whole list nothing is added, and a refusal says which one it was', async () => {
   const b = new Browser(), s = await b.connect();
