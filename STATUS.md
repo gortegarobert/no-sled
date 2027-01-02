@@ -58,7 +58,7 @@ Found while designing, and corrected at the request of the owner. After one save
 
 ## Tests of the current code
 
-Run on commit `6f51ff7`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `0716fb1`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
@@ -67,16 +67,16 @@ On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 | `npm test` | Simulated Hevy, Node | 249 of 249 |
 | `npm run typecheck`, `npm run build` | | Pass |
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 14 of 14 |
-| `npm run test:browser`: 96 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 288 of 288, and the guard at each width |
+| `npm run test:browser`: 97 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 291 of 291, and the guard at each width |
 | `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 108 of 108 caught |
 | Product with a real Hevy account: a whole session, a routine, the history | | **Not done** |
 | Product on a physical phone: taps while training, locked screen, screen kept on, fonts of iPhone and Android | | **Not done** |
 
 In those flows the clock of the page is moved by the test. A race of 40 minutes in real time has not been run.
 
-On Linux with Chrome, the first version failed: without a condensed face the name on the home page did not fit. It was corrected, and now it is checked with such a face on every system.
+On Linux with Chrome, the first version failed: without a condensed face the name on the home page did not fit. It was corrected, and now it is checked with such a face on every system. The product failed there too, at 320 px: a rule for short figures cut long names in the exercise list of `/check`. Corrected in `0716fb1`, and now it is also checked with a wide face.
 
-Five flows measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width.
+Five flows measure the design: contrast, size of targets, text that fits, focus that is never covered, which step is next, the looks of a save, and digits of one width. A sixth one measures every screen of the product, also with a wide face.
 
 ## Corrections of the re-audit, before and after
 
