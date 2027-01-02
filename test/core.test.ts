@@ -241,16 +241,24 @@ test('core own: an answer of success means created, whatever its body, also when
   const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; c.mock.createdAs = 'empty'; assert.equal((await add(c, t)).body.error, 'pending'); c.mock.listsOwn = true; assert.equal((await add(c, t)).body.template?.id, 'own-1'); assert.equal(c.mock.added().length, 1);
 });
 test('core own: what Hevy answered is said as a status and a shape, and never its contents', async () => {
-  const b = new Browser(), s = await b.connect(); let r = await add(b, s);
-  assert.match(r.body.seen?.[0] ?? '', /^list: \d+ exercises, 0 of your own, 0 with this name$/); assert.equal(r.body.seen?.[1], 'create: 200, text/plain, not JSON, text of 5 characters that looks like an id'); assert.match(r.body.seen?.[2] ?? '', /^read by id: 200, application\/json, JSON, \{id: text of 5 characters, title: /);
+  const b = new Browser(), s = await b.connect(); let r = await add(b, s); const line = (start: string): string => r.body.seen?.find((x: string) => x.startsWith(start)) ?? '';
+  assert.match(line('list:'), /^list: \d+ exercises, 0 of your own, 0 with this name$/); assert.equal(line('create:'), 'create: 200, text/plain, not JSON, text of 5 characters that looks like an id'); assert.match(line('read by id:'), /^read by id: 200, application\/json, JSON, \{id: text of 5 characters, title: /);
   const c = new Browser(), t = await c.connect(); c.mock.createFails = 500; r = await add(c, t); assert.deepEqual([r.res.status, r.body.error], [502, 'unknown_outcome']);
-  assert.equal(r.body.seen?.[1], 'create: 500, application/json, JSON, {error: "Internal error", message: "Failed for … …"}'); assert.equal(c.mock.own.length, 0);
-  c.mock.createFails = 400; c.time += 121_000; r = await add(c, t); assert.equal(r.body.error, 'invalid'); assert.match(r.body.seen?.[1] ?? '', /^create: 400/);
-  c.mock.createFails = null; c.mock.canAddExercises = false; r = await add(c, t); assert.equal(r.body.error, 'forbidden'); assert.match(r.body.seen?.[1] ?? '', /^create: 403.*insufficient_scope/);
+  assert.equal(line('create:'), 'create: 500, application/json, JSON, {error: "Internal error", message: "Failed for … …"}'); assert.equal(c.mock.own.length, 0);
+  c.mock.createFails = 400; c.time += 121_000; r = await add(c, t); assert.equal(r.body.error, 'invalid'); assert.match(line('create:'), /^create: 400/);
+  c.mock.createFails = null; c.mock.canAddExercises = false; r = await add(c, t); assert.equal(r.body.error, 'forbidden'); assert.match(line('create:'), /^create: 403.*insufficient_scope/);
   assert.equal(described(200, null, ''), '200, no type, empty'); assert.doesNotMatch(described(500, 'text/html', 'Bearer abc of ana@example.com'), /abc|ana/); assert.doesNotMatch(described(500, 'application/json', JSON.stringify({ message: 'see https://x.test/?code=abc for ana@example.com', user: 'ana' })), /abc|ana|x\.test/);
 });
 test('core own: one with our name and another type is not copied', async () => {
-  const b = new Browser(), s = await b.connect(); await add(b, s); b.mock.own[0].type = 'weight_reps'; const r = await add(b, s); assert.deepEqual([r.res.status, r.body.error, b.mock.added().length], [409, 'exercise_type', 1]); assert.match(r.body.seen?.[0] ?? '', /1 with this name \(weight_reps, your own\)/);
+  const b = new Browser(), s = await b.connect(); await add(b, s); b.mock.own[0].type = 'weight_reps'; const r = await add(b, s); assert.deepEqual([r.res.status, r.body.error, b.mock.added().length], [409, 'exercise_type', 1]); assert.match((r.body.seen ?? []).join(), /1 with this name \(weight_reps, your own\)/);
+});
+test('core own: a failure or a doubt always says which check it did not pass, and how late the list is', async () => {
+  const failed = (r: any): string => (r.body.seen ?? []).filter((x: string) => /^check that failed|creating it, the list/.test(x)).join('; ');
+  const b = new Browser(), s = await b.connect(); assert.match(failed(await add(b, s)), /^[\d.]+ s after creating it, the list has that id$/);
+  const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; const late = await add(c, t); assert.match(failed(late), /^[\d.]+ s after creating it, the list does not have that id$/); assert.equal(late.res.status, 201, 'the routine waited for the list');
+  const d = new Browser(), u = await d.connect(); d.mock.listsOwn = false; d.mock.createdAs = 'empty'; assert.match(failed(await add(d, u)), /accepted it without an id that can be read, and it is not in the list/); d.time += 5000; assert.match(failed(await add(d, u)), /asked for 5 s before \(Hevy accepted it\), and not in the list/);
+  const e = new Browser(), v = await e.connect(); e.mock.createFails = 500; assert.match(failed(await add(e, v)), /creating it \(unknown_outcome\)/); e.time += 5000; assert.match(failed(await add(e, v)), /without a clear answer/);
+  const f = new Browser(), w = await f.connect(); f.mock.read = () => 'x'; assert.match(failed(await add(f, w)), /reading the list \(unreadable\)/); f.mock.read = null; f.ledger.down = true; const r = await add(f, w); assert.deepEqual([r.res.status, r.body.error], [503, 'register_down']); assert.match(failed(r), /the register of Roxcost/);
 });
 test('core own: without the whole list nothing is added, and a refusal says which one it was', async () => {
   const b = new Browser(), s = await b.connect();

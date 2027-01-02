@@ -179,8 +179,10 @@ let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: s
 const refused = () => (adding.s === 'failed' ? adding.refused : null);
 const canAdd = () => !!me.adds && !refused() && draft.doubts < 2;
 /** What Hevy answered when an exercise was added: only shapes. It is what we need to know if something fails. */
+declare const VERSION: string;
+const version = typeof VERSION === 'string' ? VERSION : 'not built';
 let hevySaid: string[] = [];
-const saidBox = () => (hevySaid.length ? `<details id="hevySaid"><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
+const saidBox = (open = false) => (hevySaid.length ? `<details id="hevySaid"${open ? ' open' : ''}><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
 /**
  * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
  * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
@@ -251,7 +253,7 @@ function routineBox(): string {
   const intro = `${refused}<p>Creates a new routine in Hevy with this plan. It is apart from your results, and changes nothing that is already there.</p>`;
   if (!me.connected) return `${intro}<a class="button quiet" href="${CONNECT}">Connect with Hevy</a>`;
   if (!preparing) return `${intro}<button class="quiet" id="prepare" data-do="prepare">Prepare the routine</button>`;
-  const failed = adding.s === 'failed' ? notice(adding.text, 'error') + saidBox() : '';
+  const failed = adding.s === 'failed' ? notice(adding.text, 'error') + saidBox(true) : '';
   if (catalogue.s !== 'ready') return intro + failed + waiting(catalogue, 'catalogue');
   if (adding.s === 'adding') return `${intro}<p role="status">${safe(adding.text)}</p>`;
   return intro + failed + routineAsk();
@@ -360,6 +362,7 @@ ${edited ? `<p class="small">${edited} more ${edited === 1 ? 'was' : 'were'} cha
 }
 
 const app = $('app');
+$('version').textContent = `Version ${version}`;
 /**
  * While a finger is down nothing is drawn. A button that is replaced between the press and the release
  * never gets its click, and the tap is lost. What was going to be drawn is drawn right after.
@@ -545,7 +548,7 @@ const saveWorkout = () => alone(async () => {
  */
 async function addExercises(mapping: Mapping): Promise<Mapping | null> {
   hevySaid = [];
-  const said = (code: string, seen: unknown) => { if (Array.isArray(seen)) hevySaid.push(ownExercise(code)!.title, ...seen.map((s) => `  ${s}`)); };
+  const said = (code: string, seen: unknown, why = '') => hevySaid.push(...(hevySaid.length ? [] : [`page: version ${version}`]), ownExercise(code)!.title, ...(Array.isArray(seen) ? seen : [`nothing arrived from Hevy. Roxcost says: ${why}`]).map((s) => `  ${s}`));
   const stations = { ...mapping.stations };
   for (const [n, t] of Object.entries(stations)) {
     const code = madeFrom(t);
@@ -559,7 +562,7 @@ async function addExercises(mapping: Mapping): Promise<Mapping | null> {
     } catch (e) {
       if (e instanceof Left) return null;
       const why = e instanceof Fail ? e.code : 'server';
-      if (e instanceof Fail) said(code, e.body.seen);
+      said(code, e instanceof Fail ? e.body.seen : null, why);
       const clear = ['forbidden', 'exercise_limit', 'exercise_type'].includes(why) || GONE.includes(why);
       if (!clear) update((d) => ({ doubts: d.doubts + 1 }));
       const words = !clear && draft.doubts > 1 ? 'twice' : why === 'unknown_outcome' ? 'pending' : why;

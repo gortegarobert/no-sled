@@ -143,6 +143,8 @@ async function readText(req: Request): Promise<string | null> {
   return text + decoder.decode();
 }
 /** Hevy has already answered. If the register fails now, the row stays as "sending" and blocks a copy. */
+declare const VERSION: string;
+const version = typeof VERSION === 'string' ? VERSION : 'not built';
 const note = (work: Promise<unknown>) => work.catch(() => {});
 const isGone = async (o: Operation, hevyId: string) => {
   try { await (o.kind === 'workout' ? o.hevy.workout(hevyId) : o.hevy.routine(hevyId)); return false; } catch (e) { if (e instanceof HevyError && e.code === 'not_found') return true; throw e; }
@@ -280,7 +282,7 @@ export function createApp(deps: Deps) {
     if (env.HEVY_ADDS_EXERCISES !== 'yes') return json({ error: 'forbidden' }, 403);
     const x = ownExercise(code)!, h = hevy(deps.fetch, t.s.token), ledger = await ledgerFor(env, t.s);
     // What Hevy answered, as shapes and never as contents. It goes with every answer of ours, also with an error.
-    const seen: string[] = [], reply = (body: object, status = 200) => json({ ...body, seen }, status);
+    const seen: string[] = [`server: version ${version}`], reply = (body: object, status = 200) => json({ ...body, seen }, status);
     const look = async () => {
       const all = await h.everyTemplate(), own = all.filter((t) => t.isCustom), named = all.filter((t) => t.title.trim().toLowerCase() === x.title.toLowerCase());
       seen.push(`list: ${all.length} exercises, ${own.length} of your own, ${named.length} with this name${named.map((t) => ` (${/^\w{1,40}$/.test(t.type) ? t.type : '…'}, ${t.isCustom ? 'your own' : 'not marked as your own'})`).join('')}`);
@@ -302,12 +304,13 @@ export function createApp(deps: Deps) {
       // Created before, with an id. The list may be late, and that exercise is asked for by its id.
       const before = c.op.state === 'saved' && c.op.hevyId ? await byId(c.op.hevyId, from < c.op.at + QUIET_MS) : null;
       if (before) return reply({ template: before });
+      seen.push(`check that failed: asked for ${Math.round((from - c.op.at) / 1000)} s before (${c.op.state === 'saved' ? 'Hevy accepted it' : 'without a clear answer'}), and not in the list`);
       // It was created, or may have been, and it is not in the list. Too early, that proves nothing.
       if (from < c.op.at + QUIET_MS) return reply({ error: 'pending', waitS: Math.ceil((c.op.at + QUIET_MS - from) / 1000) }, 409);
       if (c.op.state === 'saved') await ledger.forget('exercise', code, c.op.gen, deps.now()); else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());
       c = await claim();
     }
-    if (!c.go) return 'no' in c ? reply({ error: c.no }, c.no === 'conflict' ? 409 : 503) : reply({ error: 'pending', waitS: 30 }, 409);
+    if (!c.go) return 'no' in c ? reply({ error: c.no }, c.no === 'conflict' ? 409 : 503) : (seen.push('check that failed: another request for it has not ended'), reply({ error: 'pending', waitS: 30 }, 409));
     const { gen } = c;
     const work = (async () => {
       let id: string | null;
@@ -320,10 +323,16 @@ export function createApp(deps: Deps) {
       return id;
     })();
     ctx?.waitUntil(work.catch(() => {}));
-    const id = await work, made = id ? await byId(id, true) : findOwn(x, await look());
+    const id = await work, done = deps.now();
+    // With an id, the list decides nothing. It is read to know how long Hevy takes to show a new one.
+    const listed = id ? await look().then((l) => l.some((t) => t.id === id), () => null) : null;
+    if (id) seen.push(listed === null ? 'the list could not be read after creating it' : `${Math.round((deps.now() - done) / 100) / 10} s after creating it, the list ${listed ? 'has' : 'does not have'} that id`);
+    const made = id ? await byId(id, true) : findOwn(x, await look());
+    if (!made) seen.push('check that failed: Hevy accepted it without an id that can be read, and it is not in the list');
     return made ? reply({ template: made, created: true }, 201) : reply({ error: 'pending', waitS: QUIET_MS / 1000 }, 409);
     } catch (e) {
-      if (e instanceof HevyError && e.code !== 'reauth') return reply({ error: e.code }, e.status);
+      if (e instanceof LedgerDown) { seen.push('check that failed: the register of Roxcost does not answer'); return reply({ error: 'register_down' }, 503); }
+      if (e instanceof HevyError && e.code !== 'reauth') { seen.push(`check that failed: ${seen.some((s) => s.startsWith('create:')) ? 'creating it' : 'reading the list'} (${e.code})`); return reply({ error: e.code }, e.status); }
       throw e;
     }
   }

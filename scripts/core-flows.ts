@@ -182,9 +182,12 @@ export const CORE: Flow[] = [
   } },
   { name: 'core own: if Hevy fails, its answer can be read, and the same notice does not come twice', async run(w) {
     await planned(w); const p = w.page, m = w.site.mock; await prepared(w); m.createFails = 500;
-    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'We cannot tell yet if the exercise was added', '#routine'); await p.locator('#tick-routine').waitFor(); await p.click('#hevySaid summary'); await see(p, 'create: 500, application/json', '#hevySaid'); assert.doesNotMatch(await text(p, '#hevySaid'), /ana@|123456/); await clean(p, 'what Hevy answered');
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'We cannot tell yet if the exercise was added', '#routine'); await p.locator('#tick-routine').waitFor(); await see(p, 'create: 500, application/json', '#hevySaid'); await see(p, /page: version [0-9a-f]{7}[\s\S]*server: version not built[\s\S]*check that failed: creating it/, '#hevySaid'); await see(p, /^Version [0-9a-f]{7}$/, '#version'); assert.doesNotMatch(await text(p, '#hevySaid'), /ana@|123456/); await clean(p, 'what Hevy answered');
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'It did not work the second time either', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /We cannot tell yet/); await see(p, 'Treadmill Sled Push', '#byHand'); await see(p, 'Save incomplete routine', '#saveRoutine'); assert.equal(m.routines.length, 0);
-    await p.reload(); await p.click('#prepare'); await p.locator('#byHand').waitFor(); m.createFails = null; m.hasOwn(); await p.click('#rereadExercises'); await see(p, '16 exercises, in this order', '#routine'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
+    await p.reload(); await p.click('#prepare'); await p.locator('#byHand').waitFor(); assert.equal(await p.locator('#hevySaid').count(), 0); m.createFails = null; m.hasOwn(); await p.click('#rereadExercises'); await see(p, '16 exercises, in this order', '#routine'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
+  } },
+  { name: 'core own: if the server of Roxcost does not answer, that is what the page says', async run(w) {
+    await planned(w); const p = w.page; await prepared(w); await w.ctx.route('**/api/exercises', (r) => r.fulfill({ status: 500, contentType: 'text/html', body: 'x' })); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, /nothing arrived from Hevy\. Roxcost says: unknown_outcome/, '#hevySaid'); assert.equal(w.site.mock.posts().length, 0);
   } },
   { name: 'core choices: a session that does not know the gear says so before saving, exercise by exercise', async run(w) {
     // The real case of 2 January 2027: the plan had a sled treadmill, a sandbag and 45 kg, and was saved from a session without them.

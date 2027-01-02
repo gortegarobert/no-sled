@@ -103,7 +103,7 @@ On `715b275` the owner saw twice that we could not tell if the exercise had been
 | --- | --- |
 | Cause | The reference of Hevy says that the answer is JSON with a number. Two other public clients of the API report that it is the id alone, as plain text. Our code took that for a lost answer. Each try got one exercise further: after the second one, the page found both in the list of Hevy. **The status and the body have not been seen in our own account yet** |
 | Why the tests passed | The simulated Hevy copied the reference |
-| Now | An answer of success counts as created, and the exercise is used by its id. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
+| Now | An answer of success counts as created, and the exercise is used by its id. The page shows its version, because the first try after the deploy still got the version before. The page says what Hevy answered, as a status and a shape. The same notice does not come twice: after two failures, it says how to go on by hand |
 
 ## What the athlete chose, and what was assumed
 
