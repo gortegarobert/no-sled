@@ -113,7 +113,7 @@ const MUTANTS: Mutant[] = [
   { id: 'product', what: 'a save without an answer is dropped with the next session', file: 'src/web/session.ts', from: 'routine: waits(d.routine?.state) ? d.routine : null,', to: 'routine: null,', dies: 'product: the next session' },
   { id: 'product', what: 'the session of one account is given to another', file: 'src/web/session.ts', from: 'd.owner && d.owner !== account ? { ...fresh(), owner: account } : { ...d, owner: account }', to: '{ ...d, owner: account }', dies: 'kept: one that nobody owns' },
   { id: 'product', what: 'Disconnect leaves what Hevy already has', file: 'src/web/session.ts', from: "=> !!d.log?.ev.length && d.workout?.state.s !== 'saved';", to: '=> !!d.log?.ev.length;', dies: 'kept: Disconnect removes' },
-  { id: 'product', what: 'Disconnect removes a session that is not in Hevy', file: 'src/web/session.ts', from: 'return trained(d) ? { ...d, picks: {}, routinePicks: {}, routine: still }', to: 'return Boolean(0) ? { ...d, picks: {}, routine: still }', dies: 'kept: Disconnect removes' },
+  { id: 'product', what: 'Disconnect removes a session that is not in Hevy', file: 'src/web/session.ts', from: 'return trained(d) ? { ...d, picks: {}, routinePicks: {}, doubts: 0, routine: still }', to: 'return Boolean(0) ? { ...d, picks: {}, routine: still }', dies: 'kept: Disconnect removes' },
   { id: 'product', what: 'old sessions are never removed', file: 'src/web/session.ts', from: '< now - KEEP_MS)', to: '< 0)', dies: 'kept: damaged' },
   { id: 'product', what: 'a substitute passes for the station', file: 'src/web/views.ts', from: "(o.basis === 'race' ? o.changes : `In place", to: "(Boolean(1) ? o.changes : `In place", dies: 'words: no substitute' },
   { id: 'product', what: 'the comparison does not say that it was a substitute', file: 'src/web/views.ts', from: "o.basis === 'race' ? '' : `Done with", to: "Boolean(1) ? '' : `Done with", dies: 'words: a comparison names' },
@@ -125,7 +125,7 @@ const MUTANTS: Mutant[] = [
   { id: 'product', what: 'a reload in the middle of a save forgets that it was sent', file: 'src/web/race.ts', from: "update(() => ({ workout: { ...r.ok!, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: r.ok!.record.id, at: Date.now() }) } }));", to: "draft = { ...draft, workout: { ...r.ok!, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: r.ok!.record.id, at: Date.now() }) } };", flows: 'save: a lost answer', dies: 'save: a lost answer' },
   { id: 'product', what: 'the screen lock is never released', file: 'src/web/race.ts', from: 'await l?.release().catch(() => {}); return;', to: 'return;', flows: 'race: the screen', dies: 'race: the screen' },
   { id: 'product', what: 'an edited workout is left out without a word', file: 'src/web/race.ts', from: 'markerIds(w.description).length) edited++', to: 'markerIds(w.description).length) edited += 0', flows: 'history: sessions', dies: 'history: sessions' },
-  { id: 'product', what: 'what Hevy sent stays on the page after Disconnect', file: 'src/web/race.ts', from: "past = { s: 'no' }; verified = []; ticked = null; adding = { s: 'no' }; }", to: 'verified = []; ticked = null; }', flows: 'accounts:', dies: 'accounts:' },
+  { id: 'product', what: 'what Hevy sent stays on the page after Disconnect', file: 'src/web/race.ts', from: "past = { s: 'no' }; verified = []; ticked = null; adding = { s: 'no' }; hevySaid = []; }", to: 'verified = []; ticked = null; }', flows: 'accounts:', dies: 'accounts:' },
   { id: 'alone', what: 'one session is said to have a cost', file: 'src/web/race.ts', from: "if (a.blocks.some((b) => b.status === 'valid')) return", to: "if (Boolean(1)) return", flows: 'alone: without', dies: 'alone: without' },
   { id: 'alone', what: 'the blocks go away while Hevy has nothing equal', file: 'src/web/race.ts', from: '${V.baseline(a, r.ok, known)}', to: "${known ? '' : V.baseline(a, r.ok, known)}", flows: 'alone: after', dies: 'alone: after' },
   { id: 'alone', what: 'the Roxzone leaves out the walk back', file: 'src/web/views.ts', from: ': walkIn + walkOut]', to: ': walkIn]', dies: 'baseline: every block' },
@@ -178,7 +178,7 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "the time is not checked when it is read back", file: 'src/web/race.ts', from: "r.loads, got, r.timed)", to: "r.loads, got)", flows: "core own: every block", dies: "core own: every block" },
   { id: 'own', what: "burpees are read in kilometres", file: 'src/core/own.ts', from: "o.unit !== 'm' || t.type ===", to: "o.unit !== 'm' || Boolean(1) || t.type ===", dies: "core own: with the real" },
   { id: 'own', what: "any exercise with the name is taken as ours", file: 'src/core/own.ts', from: "t.isCustom && (t.type === x.exercise_type ||", to: "(Boolean(1) ||", dies: "core own: one of the athlete" },
-  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return json({ template: there });", to: "", dies: "core own: five" },
+  { id: 'own', what: "an exercise is added without looking in the list", file: 'src/worker/app.ts', from: "if (there) return reply({ template: there });", to: "", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise whose answer was lost is added again at once", file: 'src/worker/app.ts', from: "if (from < c.op.at + QUIET_MS) return", to: "if (Boolean(0)) return", dies: "core own: a lost answer" },
   { id: 'own', what: "an exercise that was lost can never be added", file: 'src/worker/app.ts', from: "else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());", to: "", dies: "core own: a lost answer" },
   { id: 'own', what: "a lost answer counts as a refusal of the exercise", file: 'src/worker/app.ts', from: "lost ? 'unknown' : 'refused'", to: "'refused'", dies: "core own: a lost answer" },
@@ -187,9 +187,17 @@ const MUTANTS: Mutant[] = [
   { id: 'own', what: "an exercise is added without a confirmation", file: 'src/worker/app.ts', from: "need(b.confirmed === true && typeof b.code === 'string'", to: "need(typeof b.code === 'string'", dies: "core own: only a code" },
   { id: 'own', what: "an exercise goes to another account", file: 'src/worker/app.ts', from: "if (b.account !== (await accountTag(env.SESSION_KEY, t.s.userId))) return json({ error: 'other_account' }, 409);\n      code", to: "code", dies: "core own: only a code" },
   { id: 'own', what: "what will be added is not said", file: 'src/web/race.ts', from: "const first = fresh.length ?", to: "const first = Boolean(0) ?", flows: "core own: every block", dies: "core own: every block" },
-  { id: 'own', what: "after a refusal it is offered again", file: 'src/web/race.ts', from: "refused: ['forbidden', 'exercise_limit'].includes(why) ? why", to: "refused: Boolean(0) ? why", flows: "core own: if Hevy refuses", dies: "core own: if Hevy refuses" },
+  { id: 'own', what: "after a refusal it is offered again", file: 'src/web/race.ts', from: "refused: clear ? why", to: "refused: Boolean(0) ? why", flows: "core own: if Hevy refuses", dies: "core own: if Hevy refuses" },
   { id: 'own', what: 'without the permission it is offered all the same', file: 'src/web/race.ts', from: '!!me.adds && !refused()', to: '!refused()', flows: 'core own: without the permission', dies: 'core own: without the permission' },
   { id: 'own', what: 'it tries to add one without the permission', file: 'src/worker/app.ts', from: "if (env.HEVY_ADDS_EXERCISES !== 'yes') return", to: 'if (Boolean(0)) return', dies: 'core own: only a code' },
+  { id: 'own', what: "an id as plain text is not read", file: 'src/worker/hevy.ts', from: "try { x = JSON.parse(text); } catch { /* it is the id itself */ }", to: "x = JSON.parse(text);", dies: "core own: an answer of success" },
+  { id: 'own', what: "the id of a new exercise is not used", file: 'src/worker/app.ts', from: "const id = await work, made = id ?", to: "const id = await work, made = Boolean(0) && id ?", dies: "core own: an answer of success" },
+  { id: 'own', what: "one created before is not asked for by its id", file: 'src/worker/app.ts', from: "const before = c.op.state === 'saved' &&", to: "const before = Boolean(0) && c.op.state === 'saved' &&", dies: "core own: an answer of success" },
+  { id: 'own', what: "the reason of Hevy is shown as it comes", file: 'src/worker/hevy.ts', from: "`\"${reason(v)}\"`", to: "`\"${v}\"`", dies: "core own: what Hevy answered" },
+  { id: 'own', what: "what Hevy answered is not said when it fails", file: 'src/worker/app.ts', from: "return reply({ error: e.code }, e.status);", to: "return json({ error: e.code }, e.status);", dies: "core own: what Hevy answered" },
+  { id: 'own', what: "one with another type is copied", file: 'src/worker/app.ts', from: "if (wrongType(x, list)) return", to: "if (Boolean(0)) return", dies: "core own: one with our name" },
+  { id: 'own', what: "the same notice comes again and again", file: 'src/web/race.ts', from: "!clear && draft.doubts > 1 ?", to: "Boolean(0) ?", flows: "core own: if Hevy fails", dies: "core own: if Hevy fails" },
+  { id: 'own', what: "after two failures it tries again", file: 'src/web/race.ts', from: " && draft.doubts < 2;", to: ";", flows: "core own: if Hevy fails", dies: "core own: if Hevy fails" },
   { id: 'own', what: "the pace is not in the saved plan", file: 'src/web/race.ts', from: "return { input: p.input,", to: "return { input: planOf(draft.setup).input,", flows: "pace: it changes", dies: "pace: it changes" },
 ];
 
@@ -206,18 +214,21 @@ function newCopy() {
 }
 interface Failure { test: string; why: string }
 /** null if everything passed. Otherwise every test that failed, and the first line of its reason. */
-const node = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<Failure[] | null>((done) => {
-  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout: 300_000 }, (error, out, err) => {
+const node = (cwd: string, args: string[], env: Record<string, string> = {}, timeout = 300_000) => new Promise<Failure[] | null>((done) => {
+  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout }, (error, out, err) => {
     if (!error) return done(null);
     const text = out.replace(/\r\n/g, '\n'), from = Math.max(0, text.indexOf('✖ failing tests'));
     const all = [...text.slice(from).matchAll(/^(?:✖|FAIL +\d+) +(.+?)(?: \([\d.]+ms\))?\n +(.+)$/gm)].map((m) => ({ test: m[1]!, why: m[2]! }));
-    done(all.length ? all : [{ test: 'no test ran', why: (err || out).trim().split('\n').at(-1)! }]);
+    done(all.length ? all : [{ test: 'no test ran', why: error.killed ? `it took more than ${timeout / 1000} s` : (err || out).trim().split('\n').at(-1)! }]);
   });
 });
 /** The failure that shows that this bug was noticed, and not that something else went wrong. */
 const noticed = (m: Mutant, all: Failure[]) => all.find((f) => /^AssertionError\b/.test(f.why) && (!m.dies || f.test.startsWith(m.dies)));
-const engine = (cwd: string) => node(cwd, ['--import', 'tsx', '--test', '--test-reporter=spec', ...TESTS]);
-const page = async (cwd: string, flows: string) => (await node(cwd, ['scripts/build.mjs'])) ?? node(cwd, ['--import', 'tsx', 'scripts/browser-check.ts'], { ONLY: flows, WIDTHS: '390' });
+/** The files with the test that has to notice the bug: no other one can count. All of them if its name is not written whole in any file. */
+const text = new Map(TESTS.map((f) => [f, readFileSync(join(root, f), 'utf8')]));
+const filesOf = (m: Mutant) => { const some = m.dies ? TESTS.filter((f) => text.get(f)!.includes(m.dies!)) : []; return some.length ? some : TESTS; };
+const engine = (cwd: string, files = TESTS) => node(cwd, ['--import', 'tsx', '--test', '--test-reporter=spec', ...files]);
+const page = async (cwd: string, flows: string, timeout?: number) => (await node(cwd, ['scripts/build.mjs'])) ?? node(cwd, ['--import', 'tsx', 'scripts/browser-check.ts'], { ONLY: flows, WIDTHS: '390' }, timeout);
 
 const jobs = Number(process.env.JOBS) || Math.max(1, Math.min(4, Math.floor(availableParallelism() / 3)));
 let missed = 0;
@@ -227,18 +238,18 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,pace:,race:,alone:,result:,save:,routine:,catalogue:,history: ,accounts:,core ') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,pace:,race:,alone:,result:,save:,routine:,catalogue:,history: ,accounts:,core ', 900_000) : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
       writeFileSync(path, good.replace(m.from, () => m!.to));
-      const by = m.flows ? await page(copy, m.flows) : await engine(copy);
+      const by = m.flows ? await page(copy, m.flows) : await engine(copy, filesOf(m));
       writeFileSync(path, good);
       const f = by && noticed(m, by);
       if (!f) missed++;
       console.log(`${f ? 'caught' : 'MISSED'}  ${m.id}  ${m.what}  <- ${f ? `${f.test}: ${f.why}` : by ? `only ${by[0]!.test}: ${by[0]!.why}` : 'every test passed'}`);
     }
   }));
-} finally { for (const c of copies) rmSync(c, { recursive: true, force: true }); }
+} finally { for (const c of copies) try { rmSync(c, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { console.error(`Left behind, still in use: ${c}`); } }
 console.log(`\n${list.length - missed} of ${list.length} deliberate bugs were caught.`);
 if (missed) process.exitCode = 1;

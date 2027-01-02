@@ -28,6 +28,14 @@ export class MockHevy {
   own: any[] = [];
   exerciseLimit = 7;
   canAddExercises = true;
+  /** How the id of a new exercise comes back. The real one sends it alone, as plain text, and the reference says a number in JSON. */
+  createdAs: 'text' | 'quoted' | 'number' | 'object' | 'empty' | 'html' = 'text';
+  /** false: the list does not show the exercises of the athlete's own. */
+  listsOwn = true;
+  /** Status of a creation that is stored all the same. */
+  createdStatus = 200;
+  /** Status of a creation that Hevy does not do, with a reason. */
+  createFails: number | null = null;
   descriptionLimit = Infinity;
   titleLimit = Infinity;
   /** Routines as Roxcost saved them before 2 January 2027: the id in the title, and no notes in the exercises. */
@@ -95,7 +103,9 @@ export class MockHevy {
     const paged = (key: string, all: unknown[]) => reply({ page, page_count: Math.max(1, Math.ceil(all.length / size)), [key]: all.slice((page - 1) * size, page * size) });
     const mine = (x: any[]) => x.filter((w) => w.user === user).map(({ user: _, is_private: __, ...w }) => w);
     if (method === 'GET') {
-      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', [...this.catalogue.map((t) => ({ ...t, equipment: 'other', is_custom: false })), ...mine(this.own)]);
+      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', [...this.catalogue.map((t) => ({ ...t, equipment: 'other', is_custom: false })), ...(this.listsOwn ? mine(this.own) : [])]);
+      const one = mine(this.own).find((t) => url.pathname === `/v1/exercise_templates/${t.id}`);
+      if (one) return reply(one);
       if (url.pathname === '/v1/workouts') return paged('workouts', mine(this.workouts).sort((a, b) => b.start_time.localeCompare(a.start_time)));
       if (url.pathname === '/v1/workouts/count') return reply({ workout_count: mine(this.workouts).length });
       if (url.pathname === '/v1/routines') return paged('routines', mine(this.routines).map(({ notes: _, ...r }) => r));
@@ -109,11 +119,14 @@ export class MockHevy {
       if (!this.canAddExercises) return reply({ error: 'insufficient_scope' }, 403);
       if (mine(this.own).length >= this.exerciseLimit) return reply({ error: 'exceeds-custom-exercise-limit' }, 403);
       if (this.latency) await sleep(this.latency);
+      if (this.createFails) return reply({ error: 'Internal error', message: 'Failed for ana@example.com 123456' }, this.createFails);
       const e = body.exercise;
       this.own.push({ id: `own-${this.own.length + 1}`, user, title: e.title, type: e.exercise_type, equipment: e.equipment_category, primary_muscle_group: e.muscle_group, is_custom: true });
       if (this.fault === 'drop_after') throw new TypeError('connection lost');
-      // Documented as a number, and in the list the ids are texts.
-      return reply({ id: 122 + this.own.length });
+      const id = this.own.at(-1).id, as = this.createdAs;
+      if (as === 'number') return reply({ id: 122 + this.own.length }, this.createdStatus);
+      if (as === 'object') return reply({ exercise_template: { id } }, this.createdStatus);
+      return new Response({ text: id, quoted: JSON.stringify(id), empty: '', html: '<html>created</html>' }[as], { status: this.createdStatus, headers: { 'content-type': 'text/plain' } });
     }
     if (method === 'POST') {
       const kind = url.pathname === '/v1/workouts' ? 'workout' : 'routine';

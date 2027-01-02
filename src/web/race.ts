@@ -61,7 +61,7 @@ async function call(path: string, init?: RequestInit): Promise<any> {
   return got.body;
 }
 /** Everything that came from Hevy goes with the account. The session of this device stays. */
-function part() { visit.abort(); visit = new AbortController(); me = { connected: false }; catalogue = { s: 'no' }; past = { s: 'no' }; verified = []; ticked = null; adding = { s: 'no' }; }
+function part() { visit.abort(); visit = new AbortController(); me = { connected: false }; catalogue = { s: 'no' }; past = { s: 'no' }; verified = []; ticked = null; adding = { s: 'no' }; hevySaid = []; }
 /** What was said about the saves of an account. It goes with the saves. */
 function forgetAnswers() { delete answers.workout; delete answers.routine; for (const b of Object.values(readBack)) Object.assign(b, { text: '', ok: null }); }
 /**
@@ -177,7 +177,10 @@ const chosen = (key: string, o: StationOption | null): Template | null => { cons
 /** Adding exercises to the athlete's own list, before a routine that needs them. `refused`: why Hevy will not take any, and then none is offered. */
 let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: string; refused: string | null } = { s: 'no' };
 const refused = () => (adding.s === 'failed' ? adding.refused : null);
-const canAdd = () => !!me.adds && !refused();
+const canAdd = () => !!me.adds && !refused() && draft.doubts < 2;
+/** What Hevy answered when an exercise was added: only shapes. It is what we need to know if something fails. */
+let hevySaid: string[] = [];
+const saidBox = () => (hevySaid.length ? `<details id="hevySaid"><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
 /**
  * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
  * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
@@ -248,14 +251,15 @@ function routineBox(): string {
   const intro = `${refused}<p>Creates a new routine in Hevy with this plan. It is apart from your results, and changes nothing that is already there.</p>`;
   if (!me.connected) return `${intro}<a class="button quiet" href="${CONNECT}">Connect with Hevy</a>`;
   if (!preparing) return `${intro}<button class="quiet" id="prepare" data-do="prepare">Prepare the routine</button>`;
-  if (catalogue.s !== 'ready') return intro + waiting(catalogue, 'catalogue');
+  const failed = adding.s === 'failed' ? notice(adding.text, 'error') + saidBox() : '';
+  if (catalogue.s !== 'ready') return intro + failed + waiting(catalogue, 'catalogue');
   if (adding.s === 'adding') return `${intro}<p role="status">${safe(adding.text)}</p>`;
-  return intro + (adding.s === 'failed' ? notice(adding.text, 'error') : '') + routineAsk();
+  return intro + failed + routineAsk();
 }
 const inWords = (gaps: readonly Gap[]) => gaps.map((g) => (g.station ? `station ${g.station}, ${g.name}` : g.name)).join('; ');
 /** Without the permission, the athlete adds it once in Hevy, and from then on it is found like any other. */
 function byHand(gaps: readonly Gap[]): string {
-  if (canAdd() || refused() === 'exercise_limit') return '';
+  if (canAdd() || ['exercise_limit', 'exercise_type'].includes(refused() ?? '')) return '';
   const missing = planOf(draft.setup).stations.flatMap((s) => { const own = s.option && gaps.some((g) => g.station === s.station) ? matchRoutine(s.option, all()).own : null; return own ? [own] : []; });
   return missing.length ? `<div id="byHand"><h3>Add it to Hevy yourself, once</h3><p>In the Hevy app: Profile, Exercises, Create. Copy the name and choose the type. The type cannot be changed later. Free accounts can have 7 exercises of their own.</p>${V.list(missing.map((x) => [x.title, TYPE_NAME[x.exercise_type]!]), false)}<button class="quiet" id="rereadExercises" data-do="reread-exercises">I have added it, read my list again</button></div>` : '';
 }
@@ -332,7 +336,7 @@ function saveBox(kind: SaveKind): string {
   if (s.s === 'saved' && kind === 'workout') return `${notice('Saved in Hevy.')}${back ? `<p>${safe(back)}</p>` : ''}${again}<p class="small">Open it in Hevy and check by eye that it is private. Hevy does not tell us that setting.</p>`;
   if (s.s === 'saved') {
     const x = draft.routine!, gaps = routineGaps(planOf(x.plan as Draft['setup']), x.mapping);
-    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
+    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}${saidBox()}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
   }
   if (s.s === 'sending') return '<div class="save" role="status"><p>Saving…</p></div>';
   if (s.s !== 'pending') return '';
@@ -535,24 +539,33 @@ const saveWorkout = () => alone(async () => {
  * the place of the announced ones. The server looks for each one first, so a second try adds nothing twice.
  */
 async function addExercises(mapping: Mapping): Promise<Mapping | null> {
+  hevySaid = [];
+  const said = (code: string, seen: unknown) => { if (Array.isArray(seen)) hevySaid.push(ownExercise(code)!.title, ...seen.map((s) => `  ${s}`)); };
   const stations = { ...mapping.stations };
   for (const [n, t] of Object.entries(stations)) {
     const code = madeFrom(t);
     if (!code) continue;
     adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises…` }; render();
     try {
-      const { template } = (await call('/api/exercises', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, code }) })) as { template: Template };
+      const { template, seen } = (await call('/api/exercises', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, code }) })) as { template: Template; seen?: string[] };
+      said(code, seen);
       if (catalogue.s === 'ready' && !catalogue.data.some((x) => x.id === template.id)) catalogue.data.push(template);
       stations[Number(n) as StationNo] = slim(template);
     } catch (e) {
       if (e instanceof Left) return null;
       const why = e instanceof Fail ? e.code : 'server';
-      adding = { s: 'failed', refused: ['forbidden', 'exercise_limit'].includes(why) ? why : null, text: `${OWN_WORDS[why === 'unknown_outcome' ? 'pending' : why] ?? READING[why] ?? READING.server} The routine was not created.` };
+      if (e instanceof Fail) said(code, e.body.seen);
+      const clear = ['forbidden', 'exercise_limit', 'exercise_type'].includes(why) || GONE.includes(why);
+      if (!clear) update((d) => ({ doubts: d.doubts + 1 }));
+      const words = !clear && draft.doubts > 1 ? 'twice' : why === 'unknown_outcome' ? 'pending' : why;
+      adding = { s: 'failed', refused: clear ? why : null, text: `${OWN_WORDS[words] ?? READING[words] ?? READING.server} The routine was not created.` };
       if (GONE.includes(why)) { const { text } = adding; part(); say(text); void whoIs(); }
-      render(); return null;
+      // What is in the list may have changed, and what is there does not have to be added.
+      else catalogue = { s: 'no' };
+      render(); if (me.connected) void readCatalogue(); return null;
     }
   }
-  adding = { s: 'no' };
+  adding = { s: 'no' }; if (draft.doubts) update(() => ({ doubts: 0 }));
   return { ...mapping, stations };
 }
 const saveRoutine = () => alone(async () => {

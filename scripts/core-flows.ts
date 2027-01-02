@@ -176,8 +176,14 @@ export const CORE: Flow[] = [
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order'); assert.deepEqual([m.added().length, m.routines[0].exercises[7].exercise_template_id, m.routines[0].exercises[7].sets[0].distance_meters], [0, 'own-2', 40]);
   } },
   { name: 'core own: an answer that is lost does not add it twice', async run(w) {
-    await planned(w); const p = w.page, m = w.site.mock; await prepared(w); await p.check('#tick-routine'); m.fault = 'drop_after'; await p.click('#saveRoutine'); await see(p, 'It will not be added twice', '#routine'); m.fault = null; assert.deepEqual([m.own.length, m.routines.length], [1, 0]);
+    await planned(w); const p = w.page, m = w.site.mock; await prepared(w); await p.check('#tick-routine'); m.fault = 'drop_after'; await p.click('#saveRoutine'); await see(p, 'one that is there is not added again', '#routine'); m.fault = null; assert.deepEqual([m.own.length, m.routines.length], [1, 0]);
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order'); assert.deepEqual(m.own.map((x: any) => x.title), ['Treadmill Sled Push', 'Burpee Broad Jumps (metres)']);
+  } },
+  { name: 'core own: if Hevy fails, its answer can be read, and the same notice does not come twice', async run(w) {
+    await planned(w); const p = w.page, m = w.site.mock; await prepared(w); m.createFails = 500;
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'We cannot tell yet if the exercise was added', '#routine'); await p.locator('#tick-routine').waitFor(); await p.click('#hevySaid summary'); await see(p, 'create: 500, application/json', '#hevySaid'); assert.doesNotMatch(await text(p, '#hevySaid'), /ana@|123456/); await clean(p, 'what Hevy answered');
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'It did not work the second time either', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /We cannot tell yet/); await see(p, 'Treadmill Sled Push', '#byHand'); await see(p, 'Save incomplete routine', '#saveRoutine'); assert.equal(m.routines.length, 0);
+    await p.reload(); await p.click('#prepare'); await p.locator('#byHand').waitFor(); m.createFails = null; m.hasOwn(); await p.click('#rereadExercises'); await see(p, '16 exercises, in this order', '#routine'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
   } },
   { name: 'core routine: a station with nothing to do for this gear is said too', async run(w) {
     await planned(w); const p = w.page; for (const g of ['kettlebells', 'cable']) await p.uncheck(`#gear-${g}`); await prepared(w); await see(p, /Not in the routine: station 3, Sled Pull/, '#routine'); await see(p, /Create it without .*station 3, Sled Pull/, '#routine');

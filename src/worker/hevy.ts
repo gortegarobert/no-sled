@@ -20,8 +20,32 @@ export class HevyError extends Error {
 /** Answers to a write that prove it was refused. Any other failure may have come after the data was stored. */
 const REFUSED = [400, 404, 405, 413, 415, 422];
 
-/** One call, one attempt. Error bodies are never forwarded or logged. */
+/** The reason that Hevy gives, without anything that could be an address, a link, an id or a token. */
+const reason = (s: string) => s.replace(/\S*(?:@|:\/\/)\S*/g, '…').replace(/[A-Za-z0-9_+/=.-]{32,}|\d{3,}/g, '…').replace(/[^\w\s.,:;'"()…-]/g, '').slice(0, 120);
+function shape(x: unknown, depth = 0): string {
+  if (x === null) return 'null';
+  if (typeof x === 'string') return `text of ${x.length} characters`;
+  if (Array.isArray(x)) return `list of ${x.length}`;
+  if (typeof x !== 'object') return typeof x;
+  const all = Object.entries(x), say = ([k, v]: [string, unknown]) => `${/^[a-z_]{1,30}$/i.test(k) ? k : '…'}: ${['error', 'message'].includes(k) && typeof v === 'string' ? `"${reason(v)}"` : depth < 1 ? shape(v, depth + 1) : typeof v}`;
+  return `{${all.slice(0, 8).map(say).join(', ')}}`;
+}
+/** An answer without what it says: its status, its kind and the shape of its body. The athlete can read it and send it to us. */
+export function described(status: number, type: string | null, body: string | null): string {
+  let what = 'a body that could not be read';
+  if (body !== null) { const text = body.trim(); try { what = text ? `JSON, ${shape(JSON.parse(text))}` : 'empty'; } catch { what = `not JSON, text of ${text.length} characters${asId(text) ? ' that looks like an id' : ''}`; } }
+  return `${status}, ${/^[\w/+.-]{1,40}/.exec(type ?? '')?.[0] ?? 'no type'}, ${what}`;
+}
+/** The id of an exercise: a text with some digit. A number is what the reference shows, and it is not the id of the list. */
+const asId = (x: unknown): string | null => (typeof x === 'string' && /^(?=.*\d)(?!\d+$)[A-Za-z0-9-]{5,64}$/.test(x) ? x : null);
+
+type See = (what: string) => void;
+/** One call, one attempt. Error bodies are never forwarded or logged. `see` gets the shape of the answer. */
 async function call(f: Fetch, token: string, path: string, init: RequestInit = {}): Promise<unknown> {
+  const write = init.method === 'POST', res = await send(f, token, path, init);
+  try { return await res.json(); } catch { throw new HevyError(write ? 'unknown_outcome' : 'unreadable', 502); }
+}
+async function send(f: Fetch, token: string, path: string, init: RequestInit = {}, see?: See): Promise<Response> {
   const write = init.method === 'POST';
   let res: Response;
   try {
@@ -29,7 +53,8 @@ async function call(f: Fetch, token: string, path: string, init: RequestInit = {
       ...init, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { accept: 'application/json', authorization: `Bearer ${token}`, ...(write ? { 'content-type': 'application/json' } : {}) },
     });
-  } catch { throw new HevyError(write ? 'unknown_outcome' : 'hevy_down', 502); }
+  } catch { see?.('no answer'); throw new HevyError(write ? 'unknown_outcome' : 'hevy_down', 502); }
+  if (see) see(described(res.status, res.headers.get('content-type'), await res.clone().text().catch(() => null)));
   if (res.status === 401) throw new HevyError('reauth', 401);
   if (res.status === 403) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -39,7 +64,7 @@ async function call(f: Fetch, token: string, path: string, init: RequestInit = {
   if (res.status === 404 && !write) throw new HevyError('not_found', 404);
   if (write ? REFUSED.includes(res.status) : res.status >= 400 && res.status < 500) throw new HevyError('invalid', 422);
   if (!res.ok) throw new HevyError(write ? 'unknown_outcome' : 'hevy_down', 502);
-  try { return await res.json(); } catch { throw new HevyError(write ? 'unknown_outcome' : 'unreadable', 502); }
+  return res;
 }
 
 export interface TokenResponse { accessToken: string; expiresIn: number; userId: string; username: string }
@@ -131,10 +156,25 @@ export const hevy = (f: Fetch, token: string) => ({
     }
     return all;
   },
-  /** Documented: 200 with the id as a number. The id that counts is the one in the list, so this one is only a note. */
-  async createExercise(exercise: OwnExercise): Promise<string> {
-    const x = (await call(f, token, '/v1/exercise_templates', { method: 'POST', body: JSON.stringify({ exercise }) })) as Raw | null;
-    return String(x?.id ?? '').slice(0, 64) || 'created';
+  /**
+   * The reference says JSON with the id as a number. The real one answers with the id alone, as plain text. So an
+   * answer of success means that it was created, whatever its body: null is "created, and its id is not known".
+   */
+  async createExercise(exercise: OwnExercise, see: See): Promise<string | null> {
+    const res = await send(f, token, '/v1/exercise_templates', { method: 'POST', body: JSON.stringify({ exercise }) }, see);
+    const text = (await res.text().catch(() => '')).trim();
+    let x: unknown = text;
+    try { x = JSON.parse(text); } catch { /* it is the id itself */ }
+    const o = one(x) as Raw | string | null | undefined;
+    return asId(o) ?? (o && typeof o === 'object' ? asId(o.id) ?? asId(one(o.exercise_template)?.id) : null);
+  },
+  /** One exercise, or null if Hevy says that it does not exist. */
+  async template(id: string, see: See): Promise<Template | null> {
+    let res: Response;
+    try { res = await send(f, token, `/v1/exercise_templates/${encodeURIComponent(id)}`, {}, see); } catch (e) { if (e instanceof HevyError && e.code === 'not_found') return null; throw e; }
+    const x = (await res.json().catch(() => null)) as Raw | null, t = one(x?.exercise_template ?? x);
+    if (t?.id !== id || typeof t.title !== 'string' || typeof t.type !== 'string') throw new HevyError('unreadable', 502);
+    return { id, title: t.title, type: t.type, equipment: t.equipment ?? null, isCustom: t.is_custom === true };
   },
   async history(templateId: string, since: string) {
     const x = (await call(f, token, `/v1/exercise_history/${encodeURIComponent(templateId)}?start_date=${encodeURIComponent(since)}`)) as Raw;
