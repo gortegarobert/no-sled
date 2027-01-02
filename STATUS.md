@@ -101,18 +101,18 @@ Asked by the owner on 2 January 2027, after seeing the first real routine: a not
 
 ## Tests of the current code
 
-Run on commit `95d9868`. After it, only this file changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `0301799`, which has the same product and the same build as `8042eba`, where the browser flows ran. After it, only this file and the script of the pictures changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
 | What | Kind of test | Result |
 | --- | --- | --- |
-| `npm test` | Simulated Hevy, Node | 259 of 259 |
+| `npm test` | Simulated Hevy, Node | 284 of 284 |
 | `npm run typecheck`, `npm run build` | | Pass |
-| `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 14 of 14 |
-| `npm run test:browser`: 100 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 300 of 300, and the guard at each width |
-| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 117 of 117 caught |
-| This change with a real Hevy account: the corrected routine above all, and whether Hevy gives back the notes of its exercises | | **Not done** |
+| `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 15 of 15 |
+| `npm run test:browser`: 134 checks at 320, 390 and 430 px, the network guard among them. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 402 of 402 |
+| `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 170 of 170 caught |
+| This change with a real Hevy account: the corrected routine above all, whether Hevy gives back the notes of its exercises, and whether it creates the two exercises with the type that is asked for | | **Not done** |
 | On a physical phone: a whole race in real time, locked screen, screen kept on, fonts of iPhone and Android | | **Not reported** |
 
 In those flows the clock of the page is moved by the test. A race of 40 minutes in real time has not been run.

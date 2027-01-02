@@ -64,4 +64,11 @@ await u.check('#tick-routine'); await u.click('#saveRoutine'); await see(u, 'exe
 await u.click('#closeRoutine'); await u.click('#prepare'); await u.check('#tick-routine');
 t.site.mock.read = (c, x) => (/^\/v1\/routines\/./.test(c.path) ? { routine: { ...x.routine, exercises: x.routine.exercises.filter((e: any) => !['MOCK-SKI', 'own-1', 'MOCK-ROW'].includes(e.exercise_template_id)) } } : undefined);
 await u.click('#saveRoutine'); await see(u, 'Hevy did not keep'); await routine('27-routine-hevy-did-not-keep');
-await t.close(); await browser.close();
+await t.close();
+
+// With the permission: what will be added is said first, and then the routine has everything.
+const n = await open(sharp, width), v = n.page;
+const asOne = async (name: string) => { await v.setViewportSize({ width, height: await v.evaluate(() => document.documentElement.scrollHeight) }); await v.locator('#routine').screenshot({ path: `${folder}/${name}.png` }); await v.setViewportSize({ width, height: 844 }); };
+await planned(n); await v.check('#format-F'); await v.check('#minutes-90'); await signIn(n, 'code-a', '#routine a'); await v.click('#prepare'); await see(v, 'are added to your own list'); await asOne('29-routine-exercises-to-add');
+await v.check('#tick-routine'); await v.click('#saveRoutine'); await see(v, 'all 16 exercises are there, in order'); await asOne('30-routine-with-exercises-added');
+await n.close(); await browser.close();
