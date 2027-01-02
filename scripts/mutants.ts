@@ -81,7 +81,7 @@ const MUTANTS: Mutant[] = [
   { id: 'A1.3', what: 'the id is recognised inside a longer code', file: 'src/core/reconcile.ts', from: "if (codes.includes(id) || noted", to: "if (r.title.includes(id) || noted", dies: 'A1.3 a routine whose title is now "No Sled Half #k3f9abcd129" is a doubt' },
   { id: 'A1.3', what: 'any other code is the code of another routine', file: 'src/core/reconcile.ts', from: 'codes.some((c) => ID_PATTERN.test(c))', to: 'codes.length', dies: 'A1.3 a routine whose title is now "No Sled Half #2027" is a doubt' },
   { id: 'A1.3', what: 'the first doubt is offered, not the closest one', file: 'src/worker/app.ts', from: 'scan.close ?? scan.maybe;', to: 'scan.maybe;', dies: 'A1.3 guard: of two routines of the same plan' },
-  { id: 'A1.3', what: 'the fingerprint follows the title of today', file: 'src/core/hevy.ts', from: 'title: `No Sled ${TITLED[format]} #0000`', to: 'title: p.routine.title', dies: 'A1.3 routines saved by the version before' },
+  { id: 'A1.3', what: 'the fingerprint follows the title of today', file: 'src/core/hevy.ts', from: 'title: `No Sled ${TITLED[format]} #0000`', to: 'title: p.title', dies: 'A1.3 routines saved by the version before' },
   { id: 'A1.3', what: 'the fingerprint of workouts changes', file: 'src/core/hevy.ts', from: 'title: `No Sled ${TITLED[format]} Simulation`', to: 'title: `No Sled ${TITLED[format]}`', dies: 'A1.3 guard: the fingerprint of a workout' },
   { id: 'A1.3', what: 'a check does not compare the fingerprint', file: 'src/worker/ledger.ts', from: 'if (row) return row.print === c.print ? row : null;', to: 'if (row) return row;', dies: 'A1.3 routines saved by the version before' },
   { id: 'M1', what: 'the data stays until this tab can ask for itself', file: 'src/web/check.ts', from: " else if (n.now !== owner) gone(n.now ? 'other_account' : 'reauth');", to: '', flows: 'M1 another account connected and this tab cannot ask:', dies: 'M1 another account connected and this tab cannot ask: a history answer' },
@@ -207,7 +207,7 @@ function newCopy() {
 interface Failure { test: string; why: string }
 /** null if everything passed. Otherwise every test that failed, and the first line of its reason. */
 const node = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<Failure[] | null>((done) => {
-  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26 }, (error, out, err) => {
+  execFile(process.execPath, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1 << 26, timeout: 300_000 }, (error, out, err) => {
     if (!error) return done(null);
     const text = out.replace(/\r\n/g, '\n'), from = Math.max(0, text.indexOf('✖ failing tests'));
     const all = [...text.slice(from).matchAll(/^(?:✖|FAIL +\d+) +(.+?)(?: \([\d.]+ms\))?\n +(.+)$/gm)].map((m) => ({ test: m[1]!, why: m[2]! }));
