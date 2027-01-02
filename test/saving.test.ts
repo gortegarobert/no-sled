@@ -259,7 +259,7 @@ test('without the register nothing is sent; if it fails after the save, a copy i
 test('a save keeps running when the athlete closes the page', async () => {
   const b = new Browser(), s = await b.connect();
   const kept: Promise<unknown>[] = [];
-  const app = createApp({ fetch: b.mock.fetch, now: () => b.time });
+  const app = createApp({ fetch: b.mock.fetch, now: () => b.time, wait: async () => {} });
   const headers = { origin: 'https://no-sled.example', 'content-type': 'application/json', 'x-ns-csrf': s.csrf, cookie: [...b.jar].map(([k, v]) => `${k}=${v}`).join('; ') };
   await app(new Request('https://no-sled.example/api/workouts', { method: 'POST', headers, body: JSON.stringify(body(s)) }), b.env, { waitUntil: (w) => { kept.push(w); } });
   assert.equal(kept.length, 1);

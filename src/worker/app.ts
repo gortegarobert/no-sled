@@ -26,6 +26,8 @@ export interface Context { waitUntil(work: Promise<unknown>): void }
 export interface Deps {
   fetch: Fetch;
   now: () => number;
+  /** Waits this many milliseconds. Only for an exercise that Hevy may take some seconds to list. */
+  wait: (ms: number) => Promise<unknown>;
   /** Local simulation only. The deployed Worker never sets it, so sign-in always goes to Hevy. */
   authorizeUrl?: string;
 }
@@ -143,6 +145,8 @@ async function readText(req: Request): Promise<string | null> {
   return text + decoder.decode();
 }
 /** Hevy has already answered. If the register fails now, the row stays as "sending" and blocks a copy. */
+/** Seconds between looks at the list after creating an exercise. 14 in all. */
+const LATE_S = [1, 2, 4, 7];
 declare const VERSION: string;
 const version = typeof VERSION === 'string' ? VERSION : 'not built';
 const note = (work: Promise<unknown>) => work.catch(() => {});
@@ -297,6 +301,18 @@ export function createApp(deps: Deps) {
       const got = await h.template(id, (s) => seen.push(`read by id: ${s}`)).catch((e) => { if (e instanceof HevyError && e.code === 'reauth') throw e; return undefined; });
       return got && findOwn(x, [{ ...got, isCustom: true }]) ? got : got === undefined || sure ? { id, title: x.title, type: x.exercise_type, isCustom: true } : null;
     };
+    /** It may have just been created, and Hevy may be late to list it. The athlete waits here once, and not two minutes. */
+    const appears = async () => {
+      let found: Template | null = null, s = 0;
+      for (const more of LATE_S) {
+        await deps.wait(more * 1000); s += more;
+        // A list that fails is one look less, and not an answer.
+        found = findOwn(x, await look().catch((e) => { if (e instanceof HevyError && e.code === 'reauth') throw e; return []; }));
+        if (found) break;
+      }
+      seen.push(found ? `in the list after ${s} s` : `check that failed: looked for it in the list ${LATE_S.length} more times in ${s} s, and it is not there`);
+      return found;
+    };
     const print = await tag(env.SESSION_KEY, 'content', `exercise:${x.title}:${x.exercise_type}`, 16);
     const claim = () => ledger.claim('exercise', code, print, false, deps.now());
     let c = await claim();
@@ -306,7 +322,7 @@ export function createApp(deps: Deps) {
       if (before) return reply({ template: before });
       seen.push(`check that failed: asked for ${Math.round((from - c.op.at) / 1000)} s before (${c.op.state === 'saved' ? 'Hevy accepted it' : 'without a clear answer'}), and not in the list`);
       // It was created, or may have been, and it is not in the list. Too early, that proves nothing.
-      if (from < c.op.at + QUIET_MS) return reply({ error: 'pending', waitS: Math.ceil((c.op.at + QUIET_MS - from) / 1000) }, 409);
+      if (from < c.op.at + QUIET_MS) { const late = await appears(); if (late) return reply({ template: late }); return reply({ error: 'pending', waitS: Math.ceil((c.op.at + QUIET_MS - from) / 1000) }, 409); }
       if (c.op.state === 'saved') await ledger.forget('exercise', code, c.op.gen, deps.now()); else await ledger.settle('exercise', code, c.op.gen, 'absent', deps.now());
       c = await claim();
     }
@@ -323,12 +339,13 @@ export function createApp(deps: Deps) {
       return id;
     })();
     ctx?.waitUntil(work.catch(() => {}));
-    const id = await work, done = deps.now();
-    // With an id, the list decides nothing. It is read to know how long Hevy takes to show a new one.
-    const listed = id ? await look().then((l) => l.some((t) => t.id === id), () => null) : null;
-    if (id) seen.push(listed === null ? 'the list could not be read after creating it' : `${Math.round((deps.now() - done) / 100) / 10} s after creating it, the list ${listed ? 'has' : 'does not have'} that id`);
-    const made = id ? await byId(id, true) : findOwn(x, await look());
-    if (!made) seen.push('check that failed: Hevy accepted it without an id that can be read, and it is not in the list');
+    // An answer that was lost, or without an id, says nothing of whether it is there. The list does.
+    let lost: unknown = null;
+    const id = await work.catch((e) => { if (!(e instanceof HevyError) || e.code !== 'unknown_outcome') throw e; lost = e; return null; });
+    // With an id, the list decides nothing: the routine goes with that id.
+    const made = id ? await byId(id, true) : await appears();
+    if (!made && lost) throw lost;
+    if (!made) seen.push('check that failed: Hevy accepted it without an id that can be read');
     return made ? reply({ template: made, created: true }, 201) : reply({ error: 'pending', waitS: QUIET_MS / 1000 }, 409);
     } catch (e) {
       if (e instanceof LedgerDown) { seen.push('check that failed: the register of Roxcost does not answer'); return reply({ error: 'register_down' }, 503); }

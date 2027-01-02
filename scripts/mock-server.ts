@@ -43,7 +43,7 @@ export async function startMock({ port = 0, realSignIn = false } = {}) {
   };
   /** With a Hevy app that cannot add exercises. */
   site.withoutPermission = () => { delete env.HEVY_ADDS_EXERCISES; };
-  const app = createApp({ fetch: mock.fetch, now, authorizeUrl });
+  const app = createApp({ fetch: mock.fetch, now, authorizeUrl, wait: async () => {} });
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);

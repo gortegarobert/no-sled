@@ -182,7 +182,7 @@ const canAdd = () => !!me.adds && !refused() && draft.doubts < 2;
 declare const VERSION: string;
 const version = typeof VERSION === 'string' ? VERSION : 'not built';
 let hevySaid: string[] = [];
-const saidBox = (open = false) => (hevySaid.length ? `<details id="hevySaid"${open ? ' open' : ''}><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
+const saidBox = () => (hevySaid.length ? `<details id="hevySaid" open><summary>What Hevy answered</summary><p class="small">Technical, and without personal data. Send us this if something failed.</p><pre>${safe(hevySaid.join('\n'))}</pre></details>` : '');
 /**
  * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
  * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
@@ -253,7 +253,7 @@ function routineBox(): string {
   const intro = `${refused}<p>Creates a new routine in Hevy with this plan. It is apart from your results, and changes nothing that is already there.</p>`;
   if (!me.connected) return `${intro}<a class="button quiet" href="${CONNECT}">Connect with Hevy</a>`;
   if (!preparing) return `${intro}<button class="quiet" id="prepare" data-do="prepare">Prepare the routine</button>`;
-  const failed = adding.s === 'failed' ? notice(adding.text, 'error') + saidBox(true) : '';
+  const failed = adding.s === 'failed' ? notice(adding.text, 'error') + saidBox() : '';
   if (catalogue.s !== 'ready') return intro + failed + waiting(catalogue, 'catalogue');
   if (adding.s === 'adding') return `${intro}<p role="status">${safe(adding.text)}</p>`;
   return intro + failed + routineAsk();
@@ -341,7 +341,7 @@ function saveBox(kind: SaveKind): string {
   if (s.s === 'saved' && kind === 'workout') return `${notice('Saved in Hevy.')}${back ? `<p>${safe(back)}</p>` : ''}${again}<p class="small">Open it in Hevy and check by eye that it is private. Hevy does not tell us that setting.</p>`;
   if (s.s === 'saved') {
     const x = draft.routine!, gaps = routineGaps(planOf(x.plan as Draft['setup']), x.mapping);
-    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}${saidBox()}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
+    return `${gaps.length ? notice(`The new routine is in Hevy, incomplete, as you chose. It does not have ${inWords(gaps)}.`, 'warn') : notice('The new routine is in Hevy.')}${ok === false ? notice(back, 'error') : `<p>${safe(back || 'It has not been read back yet, so we do not know if Hevy kept every exercise.')}</p>`}${again}<button class="quiet" id="closeRoutine" data-do="closeRoutine">Done</button>`;
   }
   if (s.s === 'sending') return '<div class="save" role="status"><p>Saving…</p></div>';
   if (s.s !== 'pending') return '';
@@ -553,7 +553,7 @@ async function addExercises(mapping: Mapping): Promise<Mapping | null> {
   for (const [n, t] of Object.entries(stations)) {
     const code = madeFrom(t);
     if (!code) continue;
-    adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises…` }; render();
+    adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises. It can take some seconds…` }; render();
     try {
       const { template, seen } = (await call('/api/exercises', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, code }) })) as { template: Template; seen?: string[] };
       said(code, seen);

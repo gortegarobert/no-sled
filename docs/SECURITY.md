@@ -93,7 +93,7 @@ Only with the variable `HEVY_ADDS_EXERCISES`, which says that our Hevy app has t
 
 Any answer of success means that the exercise was created, whatever its body. If it brings an id, that exercise is used by its id, without waiting for the list. What Hevy answered (status, kind and shape of the body, and the text of its error without addresses, links, numbers or anything long) goes to the athlete's own page, and it is neither stored nor logged.
 
-If the answer is lost, the next try begins with the list. After two failures in a row the page stops trying for that plan. If it is not there, two minutes have to pass since the first request. **What is left:** if Hevy took longer than that to show in its list an exercise that it had created, a second one could be added. Nothing suggests that it does, and it has not been measured.
+If the answer is lost or brings no id, the same save looks in the list four times more, in 14 seconds. If it is still not there, the next try begins with the list. After two failures in a row the page stops trying for that plan. If it is not there, two minutes have to pass since the first request. **What is left:** if Hevy took longer than that to show in its list an exercise that it had created, a second one could be added. Nothing suggests that it does, and it has not been measured.
 
 ### What the register stores
 

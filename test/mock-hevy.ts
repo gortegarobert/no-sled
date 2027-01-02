@@ -32,6 +32,8 @@ export class MockHevy {
   createdAs: 'text' | 'quoted' | 'number' | 'object' | 'empty' | 'html' = 'text';
   /** false: the list does not show the exercises of the athlete's own. */
   listsOwn = true;
+  /** Reads of the list that come back without a new exercise, after it was created. */
+  listsLate = 0;
   /** Status of a creation that is stored all the same. */
   createdStatus = 200;
   /** Status of a creation that Hevy does not do, with a reason. */
@@ -103,7 +105,8 @@ export class MockHevy {
     const paged = (key: string, all: unknown[]) => reply({ page, page_count: Math.max(1, Math.ceil(all.length / size)), [key]: all.slice((page - 1) * size, page * size) });
     const mine = (x: any[]) => x.filter((w) => w.user === user).map(({ user: _, is_private: __, ...w }) => w);
     if (method === 'GET') {
-      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', [...this.catalogue.map((t) => ({ ...t, equipment: 'other', is_custom: false })), ...(this.listsOwn ? mine(this.own) : [])]);
+      const late = url.pathname === '/v1/exercise_templates' && this.own.length > 0 && this.listsLate > 0; if (late && url.searchParams.get('page') === '1') this.listsLate--;
+      if (url.pathname === '/v1/exercise_templates') return paged('exercise_templates', [...this.catalogue.map((t) => ({ ...t, equipment: 'other', is_custom: false })), ...(this.listsOwn && !late ? mine(this.own) : [])]);
       const one = mine(this.own).find((t) => url.pathname === `/v1/exercise_templates/${t.id}`);
       if (one) return reply(one);
       if (url.pathname === '/v1/workouts') return paged('workouts', mine(this.workouts).sort((a, b) => b.start_time.localeCompare(a.start_time)));

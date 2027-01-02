@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { createApp, type Context, type Env } from './app.ts';
 import { Ledger, type Storage } from './ledger.ts';
 
-const app = createApp({ fetch: (input, init) => fetch(input, init), now: () => Date.now() });
+const app = createApp({ fetch: (input, init) => fetch(input, init), now: () => Date.now(), wait: (ms) => new Promise((done) => setTimeout(done, ms)) });
 export default { fetch: (request: Request, env: Env, ctx: Context) => app(request, env, ctx) };
 
 /** One per Hevy account. All the logic is in ledger.ts, where it can be tested without Cloudflare. */

@@ -224,7 +224,7 @@ test('core own: two routines in a row with the treadmill push add it once, and b
   for (const r of b.mock.routines) { assert.equal(r.exercises.length, 16); assert.doesNotMatch(r.title, /incomplete/); assert.deepEqual([r.exercises[3].exercise_template_id, r.exercises[3].sets[0].distance_meters, r.exercises[7].exercise_template_id, r.exercises[7].sets[0].distance_meters], ['own-1', 50, 'own-2', 80]); }
 });
 test('core own: a lost answer is looked up, and only two minutes later can it be tried again', async () => {
-  const b = new Browser(), s = await b.connect(); b.mock.fault = 'drop_after'; assert.equal((await add(b, s)).body.error, 'unknown_outcome'); b.mock.fault = null;
+  const b = new Browser(), s = await b.connect(); b.mock.listsOwn = false; b.mock.fault = 'drop_after'; assert.equal((await add(b, s)).body.error, 'unknown_outcome'); b.mock.fault = null; b.mock.listsOwn = true;
   const [x] = b.mock.own.splice(0); let r = await add(b, s); assert.deepEqual([r.res.status, r.body.error], [409, 'pending']); assert.ok(r.body.waitS > 0 && r.body.waitS <= 120);
   b.mock.own.push(x); r = await add(b, s); assert.deepEqual([r.res.status, r.body.template?.id, b.mock.added().length], [200, x.id, 1]);
   b.mock.own = []; b.time += 119_000; assert.equal((await add(b, s)).body.error, 'pending'); b.time += 2_000; assert.equal((await add(b, s)).res.status, 201); assert.deepEqual([b.mock.own.length, b.mock.added().length], [1, 2]);
@@ -252,11 +252,24 @@ test('core own: what Hevy answered is said as a status and a shape, and never it
 test('core own: one with our name and another type is not copied', async () => {
   const b = new Browser(), s = await b.connect(); await add(b, s); b.mock.own[0].type = 'weight_reps'; const r = await add(b, s); assert.deepEqual([r.res.status, r.body.error, b.mock.added().length], [409, 'exercise_type', 1]); assert.match((r.body.seen ?? []).join(), /1 with this name \(weight_reps, your own\)/);
 });
-test('core own: a failure or a doubt always says which check it did not pass, and how late the list is', async () => {
-  const failed = (r: any): string => (r.body.seen ?? []).filter((x: string) => /^check that failed|creating it, the list/.test(x)).join('; ');
-  const b = new Browser(), s = await b.connect(); assert.match(failed(await add(b, s)), /^[\d.]+ s after creating it, the list has that id$/);
-  const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; const late = await add(c, t); assert.match(failed(late), /^[\d.]+ s after creating it, the list does not have that id$/); assert.equal(late.res.status, 201, 'the routine waited for the list');
-  const d = new Browser(), u = await d.connect(); d.mock.listsOwn = false; d.mock.createdAs = 'empty'; assert.match(failed(await add(d, u)), /accepted it without an id that can be read, and it is not in the list/); d.time += 5000; assert.match(failed(await add(d, u)), /asked for 5 s before \(Hevy accepted it\), and not in the list/);
+test('core own: the exercise that Hevy is late to list goes in the routine of the same save, and it is added once', async () => {
+  // The real case of 2 January 2027: Hevy added Kettlebell Walking Lunges, the look just after did not find it, and the routine was not created.
+  for (const [as, fault, reads] of [['text', null, 99], ['empty', null, 3], ['text', 'drop_after', 1]] as const) {
+    const b = new Browser(), s = await b.connect(), what = `${as}, ${fault}`; b.mock.listsLate = reads; b.mock.createdAs = as; b.mock.fault = fault;
+    const r = await add(b, s, 'kwl'); b.mock.fault = null; assert.deepEqual([r.res.status, r.body.template?.id, r.body.template?.title], [201, 'own-1', 'Kettlebell Walking Lunges'], what);
+    assert.equal(b.waited, reads === 99 ? 0 : 1000 * [1, 2, 4, 7].slice(0, reads + 1).reduce((x, y) => x + y, 0), what);
+    const plan = { division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill', swaps: { 7: 'kwl' } }, jumps = (await add(b, s, 'bbj')).body.template, { swaps, ...input } = plan;
+    b.mock.listsLate = 0; const push = (await add(b, s, 'tsp')).body.template;
+    const saved = await b.post('/api/routines', s, { account: s.account, confirmed: true, id: 'routinea01', plan: { ...input, swaps }, mapping: { ...MAPPING, stations: { ...MAPPING.stations, 2: push, 4: jumps, 7: r.body.template } }, loads: { 7: 20 }, timed: true });
+    assert.equal(saved.res.status, 201, JSON.stringify(saved.body)); const e = b.mock.routines[0].exercises; assert.deepEqual([e.length, e[13].exercise_template_id, e[13].sets[0].distance_meters, e[13].sets[0].weight_kg], [16, 'own-1', 100, 20]);
+    assert.equal(b.mock.added().filter((x: any) => x.title === 'Kettlebell Walking Lunges').length, 1, 'added twice');
+  }
+});
+test('core own: a failure or a doubt always says which check it did not pass', async () => {
+  const failed = (r: any): string => (r.body.seen ?? []).filter((x: string) => /^check that failed/.test(x)).join('; ');
+  const b = new Browser(), s = await b.connect(); assert.equal(failed(await add(b, s)), '');
+  const c = new Browser(), t = await c.connect(); c.mock.listsOwn = false; const late = await add(c, t); assert.equal(failed(late), ''); assert.equal(late.res.status, 201, 'the routine waited for the list');
+  const d = new Browser(), u = await d.connect(); d.mock.listsOwn = false; d.mock.createdAs = 'empty'; assert.match(failed(await add(d, u)), /looked for it in the list 4 more times in 14 s, and it is not there; check that failed: Hevy accepted it without an id that can be read/); d.time += 5000; assert.match(failed(await add(d, u)), /asked for 5 s before \(Hevy accepted it\), and not in the list/);
   const e = new Browser(), v = await e.connect(); e.mock.createFails = 500; assert.match(failed(await add(e, v)), /creating it \(unknown_outcome\)/); e.time += 5000; assert.match(failed(await add(e, v)), /without a clear answer/);
   const f = new Browser(), w = await f.connect(); f.mock.read = () => 'x'; assert.match(failed(await add(f, w)), /reading the list \(unreadable\)/); f.mock.read = null; f.ledger.down = true; const r = await add(f, w); assert.deepEqual([r.res.status, r.body.error], [503, 'register_down']); assert.match(failed(r), /the register of Roxcost/);
 });
