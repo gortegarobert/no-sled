@@ -58,7 +58,7 @@ Found while designing, and corrected at the request of the owner. After one save
 
 ## Tests of the current code
 
-Run on commit `0716fb1`. Later commits only change this file. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `0716fb1`. After it, only the contact address in `site.json` and this file changed. With the address, everything but the deliberate bugs was run again on this computer, with the same results. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
@@ -185,7 +185,7 @@ Stop date: 8 January 2027.
 
 ## Open
 
-- Contact address in `site.json`. The privacy page says "address pending". Required before anyone else connects.
+- Contact address: chosen by the owner on 2 January 2027, in `site.json`. `/privacy` shows it in the build, and "address pending" is gone. In production it shows after the merge of [no-sled#4](https://github.com/gortegarobert/no-sled/pull/4).
 - `npm ci` reports 3 high severity advisories in development tools. The second audit reviewed them: nothing of theirs is shipped.
 - In Hevy, the title of a saved routine now ends in a code of 10 characters instead of 4. `/check` saves no routines.
 - Limits that remain by design are in `docs/SECURITY.md` ("What is left") and `docs/AUDIT.md`.
