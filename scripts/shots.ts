@@ -46,7 +46,7 @@ earlier(s); await planned(s); await top(q, '#app'); await shot('14-plan-first-sc
 await q.check('#minutes-30'); await top(q, '#thePlan'); await shot('16-plan-does-not-fit'); await q.check('#minutes-60');
 await q.click('#start'); await run(s, AFTER.splits.slice(0, 6)); await s.ctx.clock.fastForward(42_000); await q.waitForTimeout(300); await shot('17-race-station');
 await q.click('#pause'); await shot('18-race-paused'); await q.click('#next'); await s.ctx.clock.fastForward((AFTER.splits[6]! - 42) * 1000); await q.click('#next'); await run(s, AFTER.splits.slice(7));
-await see(q, 'Your result', 'h1'); await shot('19-result-first-screen'); await signIn(s); await see(q, 'Your biggest loss', '#cost'); await top(q, '#app'); await shot('20-result-compared'); await all('21-result-whole');
+await see(q, 'Your result', 'h1'); await shot('19-result-first-screen'); await all('19a-result-without-account'); await q.click('#seeCompared'); await all('19b-result-without-account-example'); await q.evaluate(() => document.querySelector('#seeCompared')!.scrollIntoView({ block: 'start' })); await shot('19c-result-example-screen'); await q.click('#seeCompared'); await signIn(s); await see(q, 'Your biggest loss', '#cost'); await top(q, '#app'); await shot('20-result-compared'); await all('21-result-whole');
 await confirmed(s); await see(q, 'every value is the same'); await top(q, '#saving'); await shot('22-result-saved');
 await q.click('#toHistory'); await see(q, 'Biggest loss'); await top(q, '#app'); await all('23-history');
 await s.close(); await browser.close();

@@ -1,8 +1,8 @@
 // One session on this device, from the plan to the result. It is pure: the page (race.ts) draws it and
 // stores it, and every figure comes from src/core.
 import { MACHINE_PATTERN, cleanMachine, newSessionId, validateRecord } from '../core/marker.ts';
-import type { Mapping, Template } from '../core/hevy.ts';
-import { buildPlan, type Plan, type PlanInput, type RunMode } from '../core/plan.ts';
+import { clock, type Mapping, type Template } from '../core/hevy.ts';
+import { DEFAULT_PACE_S_PER_KM, PACE_LIMITS, buildPlan, type Plan, type PlanInput, type RunMode } from '../core/plan.ts';
 import type { Division, Format, Minutes, StationNo } from '../core/rules.ts';
 import type { SaveState } from '../core/save.ts';
 import { SEGMENTS, correctSplit, segIndex, type Performed, type SessionRecord } from '../core/segments.ts';
@@ -12,6 +12,8 @@ import { parseLog, readClock, toSplits, type RaceLog } from '../core/timer.ts';
 export interface Setup { division: Division; format: Format; minutes: Minutes; runMode: RunMode; gear: Gear[]; swaps: Partial<Record<StationNo, string>> }
 /** What the athlete typed about an exercise, as it was typed. Absent means the value of the plan. */
 export interface Fields { value?: string; load?: string; level?: string; machine?: string; rpe?: string }
+/** Run pace per km as it was typed. Blank means the one we assume. Only the estimate uses it. */
+export interface Pace { min: string; sec: string }
 export interface WorkoutSave { state: SaveState; record: SessionRecord; mapping: Mapping }
 export interface RoutineSave { state: SaveState; id: string; plan: PlanInput & { swaps: Setup['swaps'] }; mapping: Mapping; loads: Partial<Record<StationNo, number | null>> }
 export interface Draft {
@@ -21,6 +23,8 @@ export interface Draft {
   /** The Hevy account it belongs to, as a tag. null until one is connected. */
   owner: string | null;
   setup: Setup;
+  /** Apart from the setup, because it is never sent: no saved routine or workout depends on it. */
+  pace: Pace;
   /** By code of exercise, so that a swap never carries the load of another exercise. */
   fields: Record<string, Fields>;
   log: RaceLog | null;
@@ -35,11 +39,11 @@ export interface Draft {
 const USUAL: Gear[] = ['skierg', 'rowerg', 'wallball', 'space', 'treadmill', 'kettlebells', 'dumbbells', 'cable'];
 export const fresh = (setup?: Setup, fields: Draft['fields'] = {}): Draft => ({
   v: 1, at: 0, owner: null, setup: setup ?? { division: 'WO', format: 'H', minutes: 60, runMode: 'treadmill', gear: USUAL, swaps: {} },
-  fields, log: null, edits: {}, picks: {}, workout: null, routine: null,
+  pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, workout: null, routine: null,
 });
 /** The same plan again. What was done, its times and its saves stay with the session before. */
 export const again = (d: Draft): Draft => ({
-  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, picks: d.picks, routine: waits(d.routine?.state) ? d.routine : null,
+  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, pace: d.pace, picks: d.picks, routine: waits(d.routine?.state) ? d.routine : null,
 });
 
 const waits = (s: SaveState | undefined) => s?.s === 'sending' || s?.s === 'pending';
@@ -51,11 +55,18 @@ export type Stage = 'plan' | 'race' | 'result';
 export const stageOf = (d: Draft, now: number): Stage => (!d.log?.ev.length ? 'plan' : readClock(d.log, now).phase === 'finished' ? 'result' : 'race');
 
 /** Swaps that the gear no longer allows are dropped, never forced. */
-export function planOf(s: Setup): Plan {
+export function planOf(s: Setup, paceSPerKm?: number): Plan {
   const gear = new Set(s.gear);
   const swaps = Object.fromEntries(Object.entries(s.swaps).filter(([n, code]) => { const o = optionByCode(code); return o?.station === Number(n) && canUse(o, gear); }));
   const { swaps: _, ...input } = s;
-  return buildPlan(input, swaps);
+  return buildPlan(paceSPerKm === undefined ? input : { ...input, paceSPerKm }, swaps);
+}
+/** The pace in seconds per km, nothing if it was left blank, or why it cannot be used. */
+export function paceOf({ min, sec }: Pace): { s?: number; why?: string } {
+  const [m, x] = [min.trim(), sec.trim()], s = Number(m) * 60 + Number(x), [lo, hi] = PACE_LIMITS;
+  if (!m && !x) return {};
+  return /^\d+$/.test(m) && /^\d*$/.test(x) && Number(x) < 60 && s >= lo && s <= hi ? { s }
+    : { why: `Minutes and seconds per km, from ${clock(lo)} to ${clock(hi)}. Until then the estimate uses ${clock(DEFAULT_PACE_S_PER_KM)}.` };
 }
 /** Time is an estimate, and a station without an option makes a partial session. Both can go ahead. */
 export const canStart = (p: Plan) => !p.conflicts.some((c) => c.kind === 'run_mode') && p.stations.some((s) => s.option);
@@ -117,6 +128,7 @@ export function parse(raw: string | null): Draft | null {
     const log = d.log ? parseLog(JSON.stringify(d.log)) : null;
     if (d.log && !log) return null;
     const x = { ...fresh(), ...d, log };
+    if (typeof x.pace?.min !== 'string' || typeof x.pace.sec !== 'string') x.pace = fresh().pace;
     planOf(x.setup);
     return x;
   } catch { return null; }

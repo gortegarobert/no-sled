@@ -13,7 +13,7 @@ These are product decisions, not sports science.
 - **Treadmill sled mode** replaces the push only. Its level is stored as a level, never as a weight.
 - **Alternatives** are offered only when they make the whole plan ready. Less volume or more time does not fix a station that has no option.
 - **No safe option** is a valid answer. With no equipment at all, the pull and the carry stay open.
-- **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. It never changes the athlete's goal.
+- **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. The athlete can give another pace, from 2:00 to 15:00 per km. It changes the estimate, whether it fits and the ways out, and nothing else of the plan. It is not sent to Hevy or to our server, and it never changes the athlete's goal.
 - **Double tap:** two taps within 0.8 s count as one.
 - **Practice rounds:** three.
 - **A station without an option** is not work. In the race it has one tap to go on, its time is added to the pauses, and the session is partial.
@@ -47,6 +47,8 @@ A session without that data is saved as usual. Its block is marked `missing_data
 If an earlier station changed, the result says so. If neither session did that station, nothing changed. If its data is missing, the result says that it is unknown.
 
 Each session counts once, by its id. The median needs three different ones. Workouts edited in Hevy are not history (see MARKER.md).
+
+A session with nothing to compare it with is a baseline. It shows the times of each block and no cause.
 
 The biggest loss names the component that added the most seconds. That is arithmetic, not a cause.
 

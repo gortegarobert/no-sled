@@ -89,7 +89,37 @@ export const RACE: Flow[] = [
     const d = await draft(w.page); assert.equal(d.log.ev.filter((e: any) => e.k === 'next').length, 31);
     await see(w.page, '31 of 31', '#totals');
     const s = activeS(AFTER); await see(w.page, new RegExp(`${Math.floor(s / 60)}:|${Math.floor(s / 60) + 1}:`), '#totals');
-    await see(w.page, 'Until then nothing is compared', '#cost');
+  } },
+  { name: 'alone: without an account the result has every block, and the example is compared in the same place', async run(w) {
+    const asked: string[] = []; w.page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+    await raced(w); const p = w.page, cost = async () => (await p.locator('#cost').innerText()).replace(/\s+/g, ' ');
+    assert.equal(await p.locator('#cost .parts').count(), 8); let text = await cost();
+    assert.match(text, /This is your baseline/); assert.match(text, /Treadmill Sled Push Block 4:\d\d Station 1:18 Roxzone 0:24 Next run 2:4\d/); assert.doesNotMatch(text, /faster|slower|made-up sessions/);
+    const before = await stored(p), url = p.url();
+    await button(p, 'See it compared').click(); await see(p, 'Example, not your times', '#example'); text = await cost();
+    assert.match(text, /Two made-up sessions.*−8s station \+ 15s next run = \+7s net.*8s faster on the push.*15s slower on the next run.*7s slower overall/);
+    assert.equal(await p.locator('#seeCompared').getAttribute('aria-expanded'), 'true'); assert.equal(await p.locator('#cost .parts').count(), 8, 'the session of the athlete is gone');
+    await p.locator('#bexample-1 summary').click(); await see(p, 'on the ski', '#bexample-1'); await clean(p, 'with the example open');
+    await p.evaluate(() => document.body.style.setProperty('font-family', 'Verdana')); await clean(p, 'with the example open and a wide face');
+    await button(p, 'Hide the example').click(); assert.equal(await p.locator('#example').count(), 0); assert.doesNotMatch(await cost(), /faster|slower/);
+    assert.deepEqual([await stored(p), p.url(), w.site.mock.calls.length], [before, url, 0]); assert.deepEqual(asked.filter((a) => a.startsWith('/api/') && a !== '/api/session'), []);
+    await see(p, 'Save this and compare it next time', '.actionbar');
+  } },
+  { name: 'alone: after connecting with nothing equal before it, the blocks are still there', async run(w) {
+    await raced(w); await signIn(w); const p = w.page; await see(p, 'Nothing equal before it in Hevy', '#cost');
+    assert.equal(await p.locator('#cost .parts').count(), 8); await see(p, 'Repeat this exact session', '#cost'); assert.equal(await p.locator('#seeCompared').count(), 1);
+  } },
+  { name: 'pace: it changes the estimate and whether it fits, and nothing else of the plan', async run(w) {
+    await planned(w); const p = w.page, stations = () => p.locator('#thePlan .lanes').innerHTML();
+    await see(p, /Runs, 4 km at 5:30\/km/, '#fit'); await p.check('#minutes-45'); await see(p, /About \d+ min of 45/, '#fit'); const before = await stations();
+    await p.locator('#pace-min').pressSequentially('10'); await see(p, '10:00/km is the pace you gave', '#fit'); await see(p, 'It does not fit', '#fit'); await see(p, 'Start anyway', '#start');
+    assert.equal(await p.evaluate(() => document.activeElement?.id), 'pace-min', 'typing loses the field');
+    await p.fill('#pace-min', '4'); await p.fill('#pace-sec', '45'); await see(p, /Runs, 4 km at 4:45\/km\s*19:00/, '#fit'); await see(p, 'Start race', '#start');
+    await p.fill('#pace-sec', '75'); await see(p, 'from 2:00 to 15:00', '#paceWhy'); await see(p, '5:30/km is our assumption', '#fit'); await clean(p, 'a pace that cannot be');
+    await p.fill('#pace-sec', '45'); assert.equal(await p.locator('#paceWhy').innerText(), ''); assert.equal(await stations(), before, 'the plan changed');
+    await p.reload(); await see(p, '4:45/km is the pace you gave', '#fit'); assert.equal(await p.inputValue('#pace-sec'), '45');
+    await signIn(w, 'code-a', '#routine a'); await p.click('#prepare'); await see(p, 'This is what will be created'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'The new routine is in Hevy');
+    assert.equal((await draft(p)).routine.plan.paceSPerKm, undefined); assert.doesNotMatch(JSON.stringify(w.site.mock.posts()[0]!.body), /pace|4:45/);
   } },
   { name: 'race: pause, undo, a double tap, a reload and a locked phone lose nothing', async run(w) {
     await planned(w); const p = w.page, tick = (s: number) => w.ctx.clock.fastForward(s * 1000);
@@ -206,8 +236,9 @@ export const RACE: Flow[] = [
     assert.equal(w.site.mock.posts().length, 0);
   } },
   { name: 'accounts: a session with an owner is not shown to another one, and comes back to its own', async run(w) {
-    await raced(w); await signIn(w); await see(w.page, 'This is what will be saved'); const p = w.page;
-    await p.click('#logout'); await see(p, 'stays on this device', '#notice'); assert.doesNotMatch(await p.locator('#cost').innerText(), /block/i);
+    // The times of this session stay. What came from the account, which is the comparison, does not.
+    earlier(w); await raced(w); await signIn(w); await see(w.page, 'This is what will be saved'); await see(w.page, 'Your biggest loss', '#cost'); const p = w.page;
+    await p.click('#logout'); await see(p, 'stays on this device', '#notice'); await see(p, 'This is your baseline', '#cost'); assert.doesNotMatch(await p.locator('#cost').innerText(), /faster|slower|Compared with \d/);
     await signIn(w, 'code-b'); await see(p, 'Plan your session', 'h1'); assert.equal((await draft(p)).log, null);
     await p.click('#logout'); await see(p, 'Not connected', '#account'); await signIn(w, 'code-a', '#routine a'); await see(p, 'Your result', 'h1');
     await confirmed(w); await see(p, 'every value is the same'); await p.click('#logout'); await see(p, 'Plan your session', 'h1');

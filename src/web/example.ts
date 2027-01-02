@@ -50,6 +50,8 @@ export function fill(): Record<string, string> {
     DEMO_RACE: V.race({ segment: at, paused: false, segmentS: AFTER.splits[at]!, activeS: before + AFTER.splits[at]!, canUndo: true }, PLAN, TYPED, false),
     DEMO_NEXT: V.proposal(proposeNext(AFTER, a)), DEMO_NOTE: safe(note()),
     COST: costBlock(N, b.block!, b.reference!.block, b.delta!),
+    COST_WALKS: (({ station, block: x, reference, delta }) => costBlock(station, x!, reference!.block, delta!))(a.blocks[2]!),
+    BASELINE: V.baseline(analyse(BEFORE, []), BEFORE, false), PACE: V.paceField({ min: '', sec: '' }),
     LANES: lanes(STATIONS.map((n) => lane(n, race(n)))),
     LANES_SAMPLE: lanes(STATIONS.map((n) => lane(n, race(n), n < N ? 'done' : n === N ? 'now' : 'todo'))),
   };

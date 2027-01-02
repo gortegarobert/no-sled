@@ -60,7 +60,7 @@ System fonts only. The pages allow nothing from outside and there is no font fil
 
 Sentence case everywhere. No capitals for emphasis, no letter-spacing on labels.
 
-**Figures.** Anything that is measured or changes uses `.num`, `.clock` or a field: all digits have the same width, so nothing moves while it counts. Times are `1:18`, or `8s` for a difference. The sign goes in words, "faster" or "slower", never only as + or −.
+**Figures.** Anything that is measured or changes uses `.num`, `.clock` or a field: all digits have the same width, so nothing moves while it counts. Times are `1:18`, or `8s` for a difference. The sign goes in words, "faster" or "slower", never only as + or −. The sum of a cost block uses them, with the words under it.
 
 ## Space, edges and shape
 
@@ -92,6 +92,8 @@ Sentence case everywhere. No capitals for emphasis, no letter-spacing on labels.
 | Action bar | `.actionbar` | Last in its form or page |
 | Stations | `lane()`, `lanes()` | `todo`, `now`, `done` |
 | Cost | `costBlock()` | From engine results only |
+| One session on its own | `.parts` inside `.stop` | Station, Roxzone and next run. From `baseline()` |
+| Example | `.example` | Made-up times among real ones |
 | Race clock | `.clock` | The largest thing on its screen |
 | Station of a plan | `.stop` inside `.lanes` | A lane, what it is next to the race, and its controls folded |
 | Race | `.race`, `.seg`, `.pads`, `.next` | One button fills the thumb area. As a picture, `p.next` is only an outline, so it does not look like a button |
@@ -102,7 +104,11 @@ Sentence case everywhere. No capitals for emphasis, no letter-spacing on labels.
 
 **Numbers.** Stations have two digits, 01 to 08. Steps have one. They are never mixed.
 
-**Cost.** One piece of tape is one second. The line is the earlier session. Seconds gained are hollow, to the left. The next run starts where they end: first it gives them back, in bone, and what goes past the line is the charge, in the accent. Transitions appear only if they changed. Station 8 has no next run.
+**Cost.** The sum is written first: "−8s station + 15s next run = +7s net". Under it, one piece of tape is one second and the line is the earlier session. Every tape starts at the line and none crosses it: what is faster is hollow, to the left, and what is slower is filled in bone, to the right. Only a net loss has the accent. Transitions that changed have their own term and their own row. If they did not, the block says so, because its total includes them. Station 8 has no next run.
+
+**One session on its own.** It shows how long each block took and never what it cost: the word is for comparisons. No account is needed to see it.
+
+**An example inside a screen of the athlete** goes in `.example`, with an edge all the way down and a title that says whose times they are not.
 
 **A save** has four looks: on its way, no clear answer, saved and refused. Without a clear answer there is hazard tape, amber and a "?", and it wins over whatever the step said before.
 

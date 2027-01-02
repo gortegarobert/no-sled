@@ -73,6 +73,20 @@ test('time available never changes the work, the weight or the estimate', () => 
   }
 });
 
+test('the estimate is the sum of its parts, and a pace changes only the runs and whether it fits', () => {
+  const input = { division: 'MO', format: 'H', minutes: 45, gear: ALL_GEAR, runMode: 'outdoor' } as const, base = buildPlan(input);
+  assert.equal(base.paceSPerKm, DEFAULT_PACE_S_PER_KM); assert.deepEqual([base.parts.runS, base.parts.transitionsS], [1320, 300]);
+  for (const format of FORMATS) for (const paceSPerKm of [120, 241, 330, 900]) {
+    const p = buildPlan({ ...input, format, paceSPerKm }), q = buildPlan({ ...input, format });
+    assert.equal(p.parts.runS + p.parts.stationsS + p.parts.transitionsS, p.estimateS);
+    assert.equal(p.parts.stationsS, p.stations.reduce((a, s) => a + s.estimateS, 0));
+    assert.deepEqual([p.stations, p.runM, p.volume, p.targetS, p.parts.stationsS, p.parts.transitionsS], [q.stations, q.runM, q.volume, q.targetS, q.parts.stationsS, q.parts.transitionsS]);
+    assert.equal(p.estimateS - q.estimateS, Math.round(8 * FRACTION[format] * paceSPerKm) - q.parts.runS);
+    assert.equal(p.conflicts.some((c) => c.kind === 'time'), p.estimateS > 45 * 60);
+  }
+  const slow = buildPlan({ ...input, paceSPerKm: 600 }); assert.equal(slow.conflicts[0]!.kind, 'time'); assert.ok(slow.alternatives.every((a) => buildPlan({ ...slow.input, ...(a.kind === 'format' ? { format: a.format } : { minutes: a.minutes }) }).ready), 'a way out that ignores the pace');
+});
+
 test('race standards match the 26/27 Singles rulebook', () => {
   const load = (n: StationNo) => DIVISIONS.map((d) => raceStandard(n, d, 'F').loadKg);
   assert.deepEqual(load(2), [102, 152, 152, 202]);

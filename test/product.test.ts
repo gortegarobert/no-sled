@@ -9,8 +9,8 @@ import { proposeNext } from '../src/core/next.ts';
 import { ALL_GEAR, OPTIONS, optionByCode, type Gear } from '../src/core/stations.ts';
 import { activeS, elapsedS, isPartial } from '../src/core/segments.ts';
 import { newLog, next, pause, resume, start, stop, undo, type RaceLog } from '../src/core/timer.ts';
-import { AFTER, BEFORE } from '../src/web/example.ts';
-import { KEEP_MS, again, canStart, claim, fresh, isLocked, leave, loadsOf, parse, performed, planOf, read, recordOf, segmentName, stageOf, sweep, unresolved, write, type Draft } from '../src/web/session.ts';
+import { AFTER, BEFORE, compared } from '../src/web/example.ts';
+import { KEEP_MS, again, canStart, claim, fresh, isLocked, leave, loadsOf, paceOf, parse, performed, planOf, read, recordOf, segmentName, stageOf, sweep, unresolved, write, type Draft } from '../src/web/session.ts';
 import * as V from '../src/web/views.ts';
 import { CATALOGUE, MAPPING, T, session } from './helpers.ts';
 import { REAL } from './real-catalogue.ts';
@@ -79,6 +79,45 @@ test('product: the next session keeps the plan, and not what was done', () => {
   const d = { ...gym(NO_SLED, { owner: 'A', log: raced([1]), edits: { 0: 9 }, routine }), fields: { tsp: { value: '20', rpe: '8', level: '8', machine: 'X' } } }, n = again(d);
   assert.deepEqual([n.log, n.edits, n.workout, n.fields, n.owner], [null, {}, null, { tsp: { level: '8', machine: 'X' } }, 'A']);
   assert.equal(n.routine, routine, 'a save without an answer was dropped');
+});
+
+test('pace: blank is our assumption, and what cannot be a pace is explained and not used', () => {
+  assert.deepEqual(paceOf({ min: '', sec: ' ' }), {}); assert.deepEqual([paceOf({ min: '4', sec: '' }).s, paceOf({ min: '4', sec: '45' }).s, paceOf({ min: '15', sec: '0' }).s, paceOf({ min: '2', sec: '00' }).s], [240, 285, 900, 120]);
+  for (const [min, sec] of [['1', '59'], ['15', '1'], ['4', '60'], ['x', '0'], ['', '30'], ['4.5', ''], ['-4', '0']] as const) { const r = paceOf({ min, sec }); assert.equal(r.s, undefined, `${min}:${sec}`); assert.match(r.why!, /from 2:00 to 15:00.*uses 5:30/); }
+});
+test('pace: it stays with the next session, and damaged storage only loses the pace', () => {
+  const d = { ...gym(NO_SLED, { log: raced([100]) }), at: T0, pace: { min: '4', sec: '45' } };
+  assert.deepEqual(again(d).pace, d.pace); assert.deepEqual(parse(JSON.stringify(d)), d);
+  const { pace: _, ...old } = d;
+  for (const x of [old, { ...d, pace: null }, { ...d, pace: { min: 4 } }]) { const r = parse(JSON.stringify(x))!; assert.deepEqual([r.pace, r.log], [{ min: '', sec: '' }, d.log]); }
+  assert.deepEqual(planOf(d.setup, 285).stations, planOf(d.setup).stations);
+});
+test('words: the estimate says its parts and the pace, and whose pace it is', () => {
+  const s = gym(NO_SLED).setup, text = (pace?: number) => V.fit(planOf(s, pace)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(text(), /Runs, 4 km at 5:30\/km 22:00 Stations \d+:\d\d Transitions, 15 of 20 s 5:00 Estimated total \d+:\d\d 5:30\/km is our assumption/);
+  assert.match(text(285), /Runs, 4 km at 4:45\/km 19:00 .*4:45\/km is the pace you gave/);
+  assert.match(text(), /About \d+ min of 60/); assert.match(text(600), /It does not fit/);
+});
+// ------------------------------------------------------------------ one session on its own
+const flat = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const alone = (r: typeof AFTER, known = false) => flat(V.baseline(analyse(r, []), r, known));
+test('baseline: every block with its station, its Roxzone, the next run and the total, without an account', () => {
+  const text = alone(AFTER), t = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  for (const b of analyse(AFTER, []).blocks) assert.ok(text.includes(`Block ${t(b.block!.totalS)} Station ${t(b.block!.stationS)} Roxzone ${t(b.block!.transitionS)}${b.block!.nextRunS === null ? '' : ` Next run ${t(b.block!.nextRunS)}`}`), `station ${b.station}: ${text}`);
+  assert.equal(text.match(/Next run /g)!.length, 7); assert.match(text, /Run 1, 2:25, comes before the first block/);
+  assert.match(text, /Treadmill Sled Push .*In place of Sled Push\. It is not the race station/);
+});
+test('baseline: one session blames nothing and compares nothing', () => {
+  for (const known of [false, true]) { const text = alone(AFTER, known); assert.match(text, /this is your baseline/i); assert.match(text, /not why/); assert.doesNotMatch(text, /faster|slower|\bcost|because|biggest|lost|First session/i); }
+  assert.doesNotMatch(alone(AFTER), /before it in Hevy/, 'nobody has looked in Hevy'); assert.match(alone(AFTER, true), /Nothing equal before it in Hevy/);
+});
+test('baseline: what was not completed has no total, and what is missing to compare it is said', () => {
+  const cut = { ...AFTER, splits: AFTER.splits.map((s, i) => (i < 8 ? s : null)), stations: AFTER.stations.map((s, i) => (i < 2 ? s : null)), edited: [2] }, text = alone(cut);
+  assert.match(text, /Block 5:\d\d .*No block Station 1:18 Roxzone 0:24 Next run No time/); assert.match(text, /Not completed this time/); assert.match(text, /corrected by hand/);
+  const blank = structuredClone(AFTER); blank.stations[1]!.level = null; assert.match(alone(blank), /add the machine level/);
+});
+test('example: its details cannot be confused with those of the athlete on the same page', () => {
+  const html = V.blocks(compared(), AFTER, 'example', false); assert.doesNotMatch(html, /\byour?\b/i); assert.ok(html.match(/<details id="/g)!.length > 1); assert.doesNotMatch(html, /<details id="b-/);
 });
 
 // ------------------------------------------------------------------ what the browser keeps

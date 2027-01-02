@@ -11,9 +11,10 @@ import { DEFINITE_REFUSALS, reduceSave, type SaveEvent, type SaveKind } from '..
 import { SEGMENTS, type SessionRecord } from '../core/segments.ts';
 import { AUX_GEAR, GEAR_LABEL, RACE_GEAR, optionByCode, type Gear, type StationOption } from '../core/stations.ts';
 import { newLog, next, pause, readClock, resume, start, stop, undo, type Result } from '../core/timer.ts';
+import { AFTER as EXAMPLE, compared } from './example.ts';
 import { leave as leaveCheck, load as loadCheck, save as saveCheck } from './keep.ts';
 import { safe } from './parts.ts';
-import { again, canStart, claim, fresh, isLocked, isOurKey, leave, loadsOf, newId, performed, planOf, read, recordOf, segmentName, stageOf, sweep, unresolved, write, type Draft, type Fields } from './session.ts';
+import { again, canStart, claim, fresh, isLocked, isOurKey, leave, loadsOf, newId, paceOf, performed, planOf, read, recordOf, segmentName, stageOf, sweep, unresolved, write, type Draft, type Fields, type Pace } from './session.ts';
 import * as V from './views.ts';
 import { READING, WORDS, unsettled, unverified } from './words.ts';
 
@@ -162,17 +163,19 @@ function choices<T extends string | number>(name: string, legend: string, values
   return `<fieldset><legend>${legend}</legend><div class="two">${values.map((v) => `<label class="choice"><input type="radio" id="${name}-${v}" name="${name}" value="${v}"${v === now ? ' checked' : ''}>${text(v)}</label>`).join('')}</div></fieldset>`;
 }
 const gearList = (legend: string, all: readonly Gear[]) => `<fieldset><legend>${legend}</legend>${all.map((g) => `<label class="choice"><input type="checkbox" id="gear-${g}" data-gear="${g}"${draft.setup.gear.includes(g) ? ' checked' : ''}>${GEAR_LABEL[g]}</label>`).join('')}</fieldset>`;
+const estimated = () => planOf(draft.setup, paceOf(draft.pace).s);
+const startWord = (p: ReturnType<typeof estimated>) => (p.conflicts.length && canStart(p) ? 'Start anyway' : 'Start race');
 function planScreen(): string {
-  const s = draft.setup, p = planOf(s);
+  const s = draft.setup, p = estimated();
   return `<h1>Plan your session</h1><p class="lead">All eight stations, in race order, with the gear you have.</p>
 <section><h2>You</h2><label>Division<select id="division">${DIVISIONS.map((d) => `<option value="${d}"${d === s.division ? ' selected' : ''}>${DIVISION_LABEL[d]}</option>`).join('')}</select></label>
 ${choices('format', 'Format', FORMATS, s.format, (f) => `<span>${FORMAT_LABEL[f]}<br><span class="small num">${runDistanceM(f).toLocaleString('en-US')} m runs</span></span>`)}
 ${choices('minutes', 'Time you have', MINUTES, s.minutes, (m) => `${m} min`)}
 <label>Where you run<select id="runMode">${RUN_MODES.map((m) => `<option value="${m}"${m === s.runMode ? ' selected' : ''}>${{ treadmill: 'Treadmill', outdoor: 'Outdoor', track: 'Track' }[m]}</option>`).join('')}</select></label></section>
 <section><h2>Your gym</h2><p>Untick what it does not have.</p>${gearList('Race equipment', RACE_GEAR)}${gearList('Other equipment', AUX_GEAR)}</section>
-<section id="thePlan"><h2>Your plan</h2><div role="status">${V.fit(p)}</div>${V.plannedAll(p, draft.fields)}<p class="small">Substitutes have targets of their own. They are starting points, not conversions of the race.</p></section>
+<section id="thePlan"><h2>Your plan</h2><div id="fit" role="status">${V.fit(p)}</div>${V.paceField(draft.pace)}${V.plannedAll(p, draft.fields)}<p class="small">Substitutes have targets of their own. They are starting points, not conversions of the race.</p></section>
 <section id="routine"><h2>Keep it as a routine</h2>${routineBox()}</section>
-<div class="actionbar"><p id="startWhy" class="small" hidden></p><button id="start" data-do="start"${canStart(p) ? '' : ' disabled'}>${p.conflicts.length && canStart(p) ? 'Start anyway' : 'Start race'}</button></div>`;
+<div class="actionbar"><p id="startWhy" class="small" hidden></p><button id="start" data-do="start"${canStart(p) ? '' : ' disabled'}>${startWord(p)}</button></div>`;
 }
 function routineBox(): string {
   const r = draft.routine;
@@ -197,15 +200,18 @@ function raceScreen(): string {
 /** What the result is about: what was sent, or what can still be corrected. */
 const record = () => (isLocked(draft) ? { ok: draft.workout!.record } : attempt(() => recordOf(draft)));
 function costBox(): string {
-  const r = record();
-  if (!r.ok) return '';
-  if (past.s === 'ready') {
-    const a = analyse(r.ok, past.data.records);
-    return `${past.data.whole ? '' : notice('Your list in Hevy is very long, so only the most recent part was read.', 'warn')}${V.blocks(a, r.ok)}<h3>Your next session</h3>${V.proposal(proposeNext(r.ok, a))}`;
-  }
-  if (me.connected) return waiting(past, 'past');
-  return '<p>Connect with Hevy to compare this session with your earlier ones. Until then nothing is compared, and we do not guess.</p>';
+  const r = record(), known = past.s === 'ready';
+  if (!r.ok) return '<h2>Your blocks</h2>';
+  const a = analyse(r.ok, past.s === 'ready' ? past.data.records : []);
+  const long = past.s === 'ready' && !past.data.whole ? notice('Your list in Hevy is very long, so only the most recent part was read.', 'warn') : '';
+  const after = known ? `<h3>Your next session</h3>${V.proposal(proposeNext(r.ok, a))}` : '';
+  if (a.blocks.some((b) => b.status === 'valid')) return `<h2>What each station cost</h2>${long}${V.blocks(a, r.ok)}${after}`;
+  // The times of this session need nobody's account. Only comparing them does.
+  return `<h2>Your blocks</h2>${long}${!known && me.connected ? waiting(past, 'past') : ''}${V.baseline(a, r.ok, known)}${exampleBox()}${after}`;
 }
+/** Two made-up sessions, compared here and now by the engine. They never mix with those of the athlete. */
+let showing = false;
+const exampleBox = () => `<p>This is what a second session tells you, with made-up times.</p><p class="row"><button class="quiet" id="seeCompared" data-do="example" aria-expanded="${showing}">${showing ? 'Hide the example' : 'See it compared'}</button></p>${showing ? `<div class="example" id="example"><h3>Example, not your times</h3><p class="small">Two made-up sessions of one plan, a week apart. Not a real athlete. The Roxcost engine compares them as it would compare yours, and nothing here is saved.</p>${V.blocks(compared(), EXAMPLE, 'example', false)}</div>` : ''}`;
 function previewBox(): string {
   const r = record();
   if (!r.ok) return notice(r.why!, 'warn');
@@ -221,14 +227,14 @@ function resultScreen(): string {
 <h3>What you did</h3>${p.stations.filter((s) => s.option && (r.ok ? r.ok.stations[s.station - 1] : true)).map((s) => V.did(s, draft.fields[s.option!.code])).join('')}
 <p class="row"><button class="quiet" id="backToRace" data-do="undo">Back to the race</button></p><p class="small">Takes back the last tap. The clock has been running since then.</p></section>`;
   const save = !w || w.state.s === 'rejected'
-    ? `${w?.state.s === 'rejected' ? notice(WORDS[w.state.why] ?? 'Not saved.', 'error') : ''}<p>It goes to your own account as a private workout. Nothing is sent until you confirm it.</p>${!me.connected ? '' : catalogue.s === 'ready' ? `${picker(options())}<div id="preview">${previewBox()}</div>` : waiting(catalogue, 'catalogue')}`
+    ? `${w?.state.s === 'rejected' ? notice(WORDS[w.state.why] ?? 'Not saved.', 'error') : ''}${me.connected ? '' : '<p>Save this and compare it next time. If Hevy already has an equal session of yours, it is compared as soon as you connect.</p>'}<p>It goes to your own account as a private workout. Nothing is sent until you confirm it.</p>${!me.connected ? '' : catalogue.s === 'ready' ? `${picker(options())}<div id="preview">${previewBox()}</div>` : waiting(catalogue, 'catalogue')}`
     : saveBox('workout');
   const bar = w?.state.s === 'saved' ? '<div class="actionbar"><button id="again" data-do="again">Plan the next session</button></div>'
     : w && w.state.s !== 'rejected' ? ''
-    : !me.connected ? `<div class="actionbar"><a class="button" id="connect" href="${CONNECT}">Connect with Hevy to save</a></div>`
+    : !me.connected ? `<div class="actionbar"><p class="small">Save this and compare it next time.</p><a class="button" id="connect" href="${CONNECT}">Connect with Hevy to save</a></div>`
     : `<div class="actionbar">${tick('workout', 'I really did this work')}<button id="saveWorkout" data-do="saveWorkout" disabled>Save completed workout</button></div>`;
   return `<h1>Your result</h1>${r.ok ? `<p class="lead">${V.title(r.ok)} · ${V.day(r.ok.startedAt)}</p>` : ''}<div id="totals">${r.ok ? V.totals(r.ok) : notice(r.why!, 'warn')}</div>
-<section><h2>What each station cost</h2><div id="cost">${costBox()}</div></section>${correct}
+<section><div id="cost">${costBox()}</div></section>${correct}
 <section id="saving"><h2>Save to Hevy</h2>${save}</section>
 ${w && w.state.s !== 'rejected' ? '' : `<section><h2>Leave it</h2>${dropping ? `${notice('This session is not in Hevy. If you delete it, it is gone.', 'warn')}<p class="row"><button class="quiet" id="dropNo" data-do="dropNo">Keep it</button><button class="danger" id="dropYes" data-do="dropYes">Delete this session</button></p>` : '<button class="quiet" id="drop" data-do="drop">Delete without saving</button>'}</section>`}${bar}`;
 }
@@ -425,7 +431,7 @@ const resend = (kind: SaveKind) => alone(async () => { step(kind, { e: 'retry_co
 
 // ------------------------------------------------------------------ what the athlete does
 /** The next session starts from the same plan. Nothing that waits for an answer is dropped. */
-function restart() { dropping = false; preparing = false; update((d) => (isLocked(d) && d.workout!.state.s !== 'saved' ? {} : again(d))); past = { s: 'no' }; say(''); render(); }
+function restart() { dropping = false; showing = false; preparing = false; update((d) => (isLocked(d) && d.workout!.state.s !== 'saved' ? {} : again(d))); past = { s: 'no' }; say(''); render(); }
 const setup = (change: Partial<Draft['setup']>) => { update((d) => ({ setup: { ...d.setup, ...change } })); render(); };
 const DO: Record<string, (b: HTMLElement) => unknown> = {
   start() {
@@ -443,6 +449,7 @@ const DO: Record<string, (b: HTMLElement) => unknown> = {
   saveWorkout, saveRoutine, readBack: () => verify((draft.workout!.state as { hevyId: string }).hevyId),
   check: (b) => reconcile(b.dataset.kind as SaveKind), accept: (b) => reconcile(b.dataset.kind as SaveKind, b.dataset.to), resend: (b) => resend(b.dataset.kind as SaveKind),
   forget: (b) => { const k = b.dataset.kind as SaveKind; delete answers[k]; update((d) => (k === 'routine' ? { routine: null } : again({ ...d, workout: null }))); preparing = false; render(); say(`It was not verified. Look for the ${k} in Hevy before you save it again.`); },
+  example: () => { showing = !showing; $('cost').innerHTML = costBox(); $('seeCompared').focus({ preventScroll: true }); },
   closeRoutine: () => { preparing = false; update(() => ({ routine: null })); render(); },
   again: restart, drop: () => { dropping = true; render(); }, dropNo: () => { dropping = false; render(); }, dropYes: restart,
   logout: disconnect,
@@ -458,7 +465,12 @@ document.addEventListener('click', (e) => {
   void DO[b.dataset.do!]!(b);
 });
 app.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement, { field, code } = t.dataset;
+  const t = e.target as HTMLInputElement, { field, code, pace } = t.dataset;
+  if (pace) {
+    update((d) => ({ pace: { ...d.pace, [pace as keyof Pace]: t.value } }));
+    const p = estimated(); $('fit').innerHTML = V.fit(p); $('start').textContent = startWord(p); $('paceWhy').textContent = paceOf(draft.pace).why ?? '';
+    return;
+  }
   if (!field || !code) return;
   update((d) => ({ fields: { ...d.fields, [code]: { ...d.fields[code], [field as keyof Fields]: t.value } } }));
   if (stage() === 'result') refresh(); else untick();

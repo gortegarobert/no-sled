@@ -126,12 +126,21 @@ const MUTANTS: Mutant[] = [
   { id: 'product', what: 'the screen lock is never released', file: 'src/web/race.ts', from: 'await l?.release().catch(() => {}); return;', to: 'return;', flows: 'race: the screen', dies: 'race: the screen' },
   { id: 'product', what: 'an edited workout is left out without a word', file: 'src/web/race.ts', from: 'markerIds(w.description).length) edited++', to: 'markerIds(w.description).length) edited += 0', flows: 'history: sessions', dies: 'history: sessions' },
   { id: 'product', what: 'what Hevy sent stays on the page after Disconnect', file: 'src/web/race.ts', from: "past = { s: 'no' }; ticked = null; }", to: 'ticked = null; }', flows: 'accounts:', dies: 'accounts:' },
+  { id: 'alone', what: 'one session is said to have a cost', file: 'src/web/race.ts', from: "if (a.blocks.some((b) => b.status === 'valid')) return", to: "if (Boolean(1)) return", flows: 'alone: without', dies: 'alone: without' },
+  { id: 'alone', what: 'the blocks go away while Hevy has nothing equal', file: 'src/web/race.ts', from: '${V.baseline(a, r.ok, known)}', to: "${known ? '' : V.baseline(a, r.ok, known)}", flows: 'alone: after', dies: 'alone: after' },
+  { id: 'alone', what: 'the Roxzone leaves out the walk back', file: 'src/web/views.ts', from: ': walkIn + walkOut]', to: ': walkIn]', dies: 'baseline: every block' },
+  { id: 'alone', what: 'without looking in Hevy, it says that nothing is there', file: 'src/web/views.ts', from: "${known ? 'Nothing equal", to: "${Boolean(1) ? 'Nothing equal", dies: 'baseline: one session' },
+  { id: 'cost', what: 'the sum leaves out the transitions that changed', file: 'src/core/netblock.ts', from: "...(d.transition !== 0 ? [[d.transition, 'transitions']] : []), ", to: '', dies: 'cost: the sum' },
+  { id: 'cost', what: 'a tape does not start at the line', file: 'src/web/parts.ts', from: 'a = Math.min(0, change), b = Math.max(0, change)', to: 'a = Math.min(0, change) + min, b = Math.max(0, change) + min', dies: 'cost: every tape' },
+  { id: 'pace', what: 'the pace is ignored in the estimate', file: 'src/web/session.ts', from: 'paceSPerKm === undefined ? input : { ...input, paceSPerKm }', to: 'input', dies: 'words: the estimate' },
+  { id: 'pace', what: 'a pace that cannot be is used', file: 'src/web/session.ts', from: 'Number(x) < 60 && s >= lo', to: 's >= lo', dies: 'pace: blank' },
+  { id: 'pace', what: 'typing a pace does not recalculate', file: 'src/web/race.ts', from: "$('fit').innerHTML = V.fit(p); ", to: '', flows: 'pace:', dies: 'pace:' },
   { id: 'product', what: 'the home page hands the sign-in to nobody', file: 'src/web/home.ts', from: ".has('connect')) location", to: ".has('nothing')) location", flows: 'history: sessions', dies: 'history: sessions' },
 ];
 
 const root = resolve('.'), browser = process.argv.includes('--browser');
 const list = MUTANTS.filter((m) => (browser || !m.flows) && (!process.env.ID || m.id === process.env.ID));
-const TESTS = ['audit', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'product', 'reaudit', 'reaudit2', 'samestart', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
+const TESTS = ['audit', 'example', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'product', 'reaudit', 'reaudit2', 'samestart', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
 const copies: string[] = [];
 function newCopy() {
   const dir = mkdtempSync(join(tmpdir(), 'no-sled-'));
@@ -163,7 +172,7 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,race:,result:,save:,routine:,catalogue:,history: ,accounts:') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,pace:,race:,alone:,result:,save:,routine:,catalogue:,history: ,accounts:') : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');

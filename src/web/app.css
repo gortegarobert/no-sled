@@ -83,7 +83,7 @@ fieldset{border:0;padding:0;margin:0 0 var(--s1);min-width:0}legend{padding:0;ma
 /* ------------------------------------------------------------------ action bar: the main action, under the thumb */
 .actionbar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:0 var(--s3);margin:0 calc(-1*var(--s4));padding:var(--s3) var(--s4);background:var(--box);border-top:2px solid var(--line)}
 .actionbar>button,.actionbar>.button{flex:1;padding-inline:var(--s2)}
-.actionbar>.check{flex:1 0 100%;margin-bottom:var(--s2)}
+.actionbar>.check,.actionbar>.small{flex:1 0 100%;margin-bottom:var(--s2)}
 
 /* ------------------------------------------------------------------ notices. Each one has its own sign, never only a colour */
 .notice{display:flex;gap:var(--s3);margin:0 0 var(--s4);padding:var(--s3) 0;border-block:2px solid var(--tone,var(--bone));font-weight:600}
@@ -163,6 +163,9 @@ summary{cursor:pointer;min-height:var(--tap);padding:var(--s3) 0;font-weight:600
 .cost{margin-bottom:var(--s4)}
 .cost .lane{border:0;min-height:var(--tap)}
 .cost p{margin:0}
+.sum{font-size:19px;font-weight:700}
+.sum span{white-space:nowrap}
+.cost .key{margin-top:var(--s3)}
 .cost-row,.cost-net{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:var(--s1) var(--s3);padding-top:var(--s3)}
 .cost-row b{font-size:30px;line-height:1.1}
 .cost .was{color:var(--dim);font-size:16px;white-space:nowrap}
@@ -171,8 +174,16 @@ summary{cursor:pointer;min-height:var(--tap);padding:var(--s3) 0;font-weight:600
 .cost-net.slower b{color:var(--volt)}
 .tape{grid-column:1/-1;display:block;width:100%;height:28px}
 .tape .gain{fill:var(--box);stroke:var(--bone);stroke-width:2;vector-effect:non-scaling-stroke}
-.tape .back,.tape .line{fill:var(--bone)}
+.tape .loss,.tape .line{fill:var(--bone)}
 .tape .charge{fill:var(--volt)}
+
+/* ------------------------------------------------------------------ one session on its own: the parts of a block */
+.parts{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3);margin:0 0 var(--s2)}
+.parts dt{font-size:15px;color:var(--dim)}
+.parts dd{margin:0;font-size:20px;font-weight:700}
+/* What is made up has an edge all the way down, so that no figure of it passes for one of the athlete. */
+.example{border-left:4px solid var(--edge);padding-left:var(--s3);margin-bottom:var(--s4)}
+.example>h3{margin-top:0}
 
 /* ------------------------------------------------------------------ race clock */
 .clock{font:700 clamp(88px,32vw,176px)/.9 var(--text);letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin:0}

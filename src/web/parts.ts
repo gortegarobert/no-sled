@@ -1,7 +1,7 @@
 // Pieces of the visual system that are drawn from engine results, as HTML text. docs/DESIGN.md says
 // how to use them. They only draw: every number comes from src/core.
 import { clock } from '../core/hevy.ts';
-import { describe, type Block, type Delta } from '../core/netblock.ts';
+import { describe, equation, type Block, type Delta } from '../core/netblock.ts';
 import { STATION_NAME, STATION_WORD, type StationNo } from '../core/rules.ts';
 
 export const safe = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,18 +13,13 @@ export const lane = (n: StationNo, detail = '', state: LaneState = 'todo') =>
   `<li class="lane ${state}"${state === 'now' ? ' aria-current="step"' : ''}><span class="lane-n">${laneNo(n)}</span><b>${STATION_NAME[n]}</b>${detail ? `<span class="num">${safe(detail)}</span>` : ''}</li>`;
 export const lanes = (items: readonly string[]) => `<ol class="lanes">${items.join('')}</ol>`;
 
-/** One change in time, from where the one before it left the block. Zero is the earlier session. */
-interface Tape { from: number; to: number }
 /** Up to this many seconds, each one is its own piece of tape. */
 const COUNTABLE = 45;
-function tape({ from, to }: Tape, min: number, max: number): string {
-  const size = 10, slower = to > from, a = Math.min(from, to), b = Math.max(from, to);
-  const piece = (x: number, end: number, cls: string) => `<rect class="${cls}" x="${(x - min) * size + 1}" y="0" width="${(end - x) * size - 2}" height="10"/>`;
-  const cut = Math.min(Math.max(0, a), b);
-  // Seconds past the line are the charge. Those before it only give back what had been gained.
-  const parts = slower ? [[a, cut, 'back'], [cut, b, 'charge']] as const : [[a, b, 'gain']] as const;
-  const drawn = parts.filter(([x, y]) => y > x).flatMap(([x, y, cls]) =>
-    max - min <= COUNTABLE ? Array.from({ length: y - x }, (_, i) => piece(x + i, x + i + 1, cls)) : [piece(x, y, cls)]);
+/** One change in time. The line is the earlier session, and every change starts at it: faster to the left, slower to the right. */
+function tape(change: number, slower: string, min: number, max: number): string {
+  const size = 10, a = Math.min(0, change), b = Math.max(0, change), cls = change < 0 ? 'gain' : slower;
+  const piece = (x: number, end: number) => `<rect class="${cls}" x="${(x - min) * size + 1}" y="0" width="${(end - x) * size - 2}" height="10"/>`;
+  const drawn = max - min <= COUNTABLE ? Array.from({ length: b - a }, (_, i) => piece(a + i, a + i + 1)) : b > a ? [piece(a, b)] : [];
   return `<svg class="tape" viewBox="-2 -3 ${(max - min) * size + 4} 16" preserveAspectRatio="none" aria-hidden="true">${drawn.join('')}<rect class="line" x="${-min * size - 1}" y="-3" width="2" height="16"/></svg>`;
 }
 /** "8s faster on the push." with the figure apart, so that it can be large. */
@@ -41,12 +36,12 @@ export function costBlock(station: StationNo, now: Block, before: Block, d: Delt
     ...(d.transition !== 0 ? [{ s: d.transition, was: before.transitionS, is: now.transitionS }] : []),
     ...(d.nextRun !== null ? [{ s: d.nextRun, was: before.nextRunS!, is: now.nextRunS! }] : []),
   ];
-  let at = 0;
-  const steps = changes.map((c) => ({ ...c, from: at, to: (at += c.s) }));
-  const ends = steps.map((x) => x.to), min = Math.min(0, ...ends), max = Math.max(1, ...ends);
-  const row = (text: string, was: number, is: number, t: Tape, cls: string) =>
-    `<div class="${cls}"><p>${sentence(text)}</p><p class="was num">${clock(was)} to ${clock(is)}</p>${tape(t, min, max)}</div>`;
-  return `<div class="cost"><p class="lane now"><span class="lane-n">${laneNo(station)}</span><b>${STATION_NAME[station]}${d.nextRun === null ? '' : ' and the next run'}</b></p>`
-    + steps.map((x, i) => row(words[i]!, x.was, x.is, x, 'cost-row')).join('')
-    + row(words.at(-1)!, before.totalS, now.totalS, { from: 0, to: d.net }, `cost-net${d.net > 0 ? ' slower' : ''}`) + '</div>';
+  const all = [...changes.map((c) => c.s), d.net], min = Math.min(0, ...all), max = Math.max(1, ...all);
+  const row = (text: string, was: number, is: number, s: number, cls: string, slower: string) =>
+    `<div class="${cls}"><p>${sentence(text)}</p><p class="was num">${clock(was)} to ${clock(is)}</p>${tape(s, slower, min, max)}</div>`;
+  const walks = d.transition === 0 ? `Transitions took ${clock(now.transitionS)} both times, so they add nothing. ` : '';
+  return `<div class="cost"><p class="lane now"><span class="lane-n">${laneNo(station)}</span><b>${STATION_NAME[station]}${d.nextRun === null ? '' : ' and the next run'}</b></p><p class="sum num">${equation(d).map((t) => `<span>${t}</span>`).join(' ')}</p>`
+    + changes.map((x, i) => row(words[i]!, x.was, x.is, x.s, 'cost-row', 'loss')).join('')
+    + row(words.at(-1)!, before.totalS, now.totalS, d.net, `cost-net${d.net > 0 ? ' slower' : ''}`, 'charge')
+    + `<p class="small key">${walks}The line is the session before, and every tape starts there: left is faster, right is slower.${max - min <= COUNTABLE ? ' One piece is one second.' : ''}</p></div>`;
 }
