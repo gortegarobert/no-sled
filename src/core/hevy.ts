@@ -105,7 +105,7 @@ export function buildDescription(r: SessionRecord, mapping: Mapping, native: str
     const t = mapping.stations[n];
     const notes = [
       o.basis === 'race' ? '' : `in place of ${STATION_NAME[n]}`,
-      t && norm(t.title) !== norm(o.name) ? `logged under "${t.title}"` : '',
+      otherName(o, t) ? `logged under "${t!.title}"` : '',
       t ? '' : 'not in the exercise list',
     ].filter(Boolean);
     lines.push(`${n}. ${performedText(p)} in ${clock(s)}${notes.length ? ` (${notes.join('; ')})` : ''}`);
@@ -115,6 +115,9 @@ export function buildDescription(r: SessionRecord, mapping: Mapping, native: str
 }
 
 export const workoutTitle = (r: SessionRecord) => `No Sled ${FORMAT_LABEL[r.format]} Simulation`;
+
+/** An exercise with another name is never passed off as the one of the plan. */
+export const otherName = (o: StationOption, t: Template | null | undefined) => !!t && norm(t.title) !== norm(o.name);
 
 /** Only completed segments become exercises. Planned work is never written as done. */
 export function buildWorkout(r: SessionRecord, mapping: Mapping): WorkoutPayload {
@@ -157,10 +160,12 @@ export const routineTitle = (plan: Plan, id: string) => `No Sled ${FORMAT_LABEL[
  * like today, because rows with that fingerprint are on record and any other text would turn those
  * saves into a conflict. Do not change this: test/reaudit2.test.ts holds fingerprints of that version.
  */
+/** Added to the notes of routines after that commit. Names have no brackets (see template() in app.ts). */
+const LOGGED = / \[logged under [^\]\n]*\]/g;
 const TITLED: Record<Format, string> = { F: 'Full', H: 'Half', Q: 'Quarter' };
 export const contentText = (p: WorkoutPayload | RoutinePayload, format: Format): string => 'workout' in p
   ? `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`
-  : `routine:${JSON.stringify({ routine: { ...p.routine, title: `No Sled ${TITLED[format]} #0000` } })}`;
+  : `routine:${JSON.stringify({ routine: { ...p.routine, notes: p.routine.notes.replace(LOGGED, ''), title: `No Sled ${TITLED[format]} #0000` } })}`;
 
 export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Partial<Record<StationNo, number | null>> = {}): RoutinePayload {
   const exercises: RoutinePayload['routine']['exercises'] = [];
@@ -170,7 +175,7 @@ export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Pa
     if (!s.option || !s.target) { notes.push(`${s.station}. ${STATION_NAME[s.station]}: no option with this gear`); continue; }
     const t = mapping.stations[s.station];
     const loadKg = s.option.load === 'level' || s.option.load === 'none' ? null : loads[s.station] ?? s.loadKg;
-    notes.push(`${s.station}. ${s.option.name}: ${amount(s.target.unit, s.target.value)}${s.target.basis === 'independent' ? ' (own target, not a conversion)' : ''}${t ? '' : ' (not in the exercise list)'}`);
+    notes.push(`${s.station}. ${s.option.name}: ${amount(s.target.unit, s.target.value)}${s.target.basis === 'independent' ? ' (own target, not a conversion)' : ''}${t ? '' : ' (not in the exercise list)'}${otherName(s.option, t) ? ` [logged under ${t!.title}]` : ''}`);
     if (!t) continue;
     if (!canHold(t, s.target.unit)) throw new TypeError(`"${t.title}" cannot store ${s.target.unit} for station ${s.station}`);
     exercises.push({ exercise_template_id: t.id, superset_id: null, rest_seconds: 0, sets: [setFor(t, { ...s.target, loadKg }, null)] });

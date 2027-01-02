@@ -32,7 +32,7 @@ titles of saved workouts, which the engine recognises. Do not rename those.
 
 - `src/core/`: engine (rules, planner, timer, net blocks, Hevy payloads, history marker)
 - `src/worker/`: Cloudflare Worker (OAuth, encrypted cookie, calls to Hevy, register of writes)
-- `src/web/`: `/`, `/check` and `/privacy`, and the visual system (`app.css`, `parts.ts`); the product interface is not started
+- `src/web/`: `/` with the demo, `/race` (planner, race clock, result, saves and history: `race.ts`, `session.ts`, `views.ts`), `/check` and `/privacy`, and the visual system (`app.css`, `parts.ts`)
 - `src/design/`: sample of every component, built to `dist/design-sample.html` and never deployed
 - `test/`: node tests and the simulated Hevy; `scripts/`: build, mock server, browser and runtime checks
 - `docs/`: AUDIT, DESIGN, ENGINE, MARKER, SECURITY

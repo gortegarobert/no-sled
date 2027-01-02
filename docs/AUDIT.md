@@ -36,7 +36,7 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 5. **Description length.** No limit is documented. A full session uses about 1,000 characters.
 6. **Error body.** Only 400 and the routine 403 are documented for writes. 401, 429 and 5xx handling follows HTTP convention.
 7. **Order of `GET /v1/workouts`.** Not documented. A search reads every page and compares with `GET /v1/workouts/count`. That the count matches the list is documented by name only, and has to be seen with a real account: if it does not, a negative search will never be conclusive, and a lost save will stay pending. Step 6 of `/check` compares them and adds `workout_count` to the report. That is information for us: a difference never fails the step nor allows a second save.
-8. **Exercise names.** The catalogue is only visible after connecting. Titles in `stations.ts` are search hints and may not exist.
+8. **Exercise names.** The catalogue is only visible after connecting. Titles in `stations.ts` are search hints. Read on 2 January 2027, see the end.
 9. **Shared IP.** Hevy counts requests per IP. Workers may share outgoing addresses with other customers, so a 429 that is not ours is possible.
 10. **Freeing a slot.** It is not stated whether a disconnected account still counts towards the 10.
 11. **Roxzone.** The Singles rulebook does not define how to time it. Our convention is our own and is labelled that way.
@@ -55,3 +55,18 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 | Durable Objects on Workers Free | SQLite only. 100,000 requests, 5 million rows read and 100,000 rows written a day, 5 GB | Cloudflare pricing |
 | Outgoing requests | 50 external per request. Cloudflare services have a separate limit of 1,000 | Cloudflare limits |
 | Declaring the class | `exports` in `wrangler.jsonc`, applied by `wrangler deploy`. A version from before cannot be restored afterwards | Cloudflare docs |
+
+## Added on 2 January 2027, from the real exercise list
+
+Read by `/check` in gate B with a real account: 451 exercises in 5 pages. Names and types only. `test/real-catalogue.ts` has them with made-up ids.
+
+| Result | Exercises of ours |
+| --- | --- |
+| Found by name, and chosen | Runs, both SkiErg, both RowErg, both air bikes, straight-arm cable pulldown, sled push, sled pull, leg press, goblet, dumbbell and bodyweight squats, cable row, dumbbell row, burpees, kettlebell swing, both farmers carries, sandbag, dumbbell walking and both on-the-spot lunges, wall balls, kettlebell thruster |
+| Hevy has it with another spelling | Burpee broad jumps: "Burpee Broad Jumps", in the plural. Added to its titles |
+| Not in Hevy, with near names | Treadmill sled push, banded pulldown, kettlebell row, banded row, both farmers holds, sandbag reverse lunges, kettlebell and bodyweight walking lunges, dumbbell thruster |
+| Nothing near | Mountain climbers, squat thrusts |
+
+For the last two rows nothing is chosen. The athlete can pick any exercise that can store the same unit, and then the description of the workout, or the note of the routine, says what was really done and under which name it is logged. Otherwise the station is only in the description.
+
+Also seen with the real account: a description of 391 characters came back whole, and the workout was read back identical. Not reported: whether `GET /v1/workouts/count` equals the list (point 7).

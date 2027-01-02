@@ -1,7 +1,9 @@
-// Pictures of the three pages for a person to look at. Simulated Hevy, automated browser.
+// Pictures of the pages for a person to look at. Simulated Hevy, automated browser.
 //   npx tsx scripts/shots.ts folder      after npm run build. CHANNEL=chrome for Chrome, WIDTH=390
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
+import { AFTER } from '../src/web/example.ts';
+import { confirmed, earlier, planned, run, see, signIn } from './race-flows.ts';
 import { catalogue, confirm, connect, fill, history, open, ready, until } from './flow.ts';
 
 const folder = process.argv[2] ?? 'shots', width = Number(process.env.WIDTH ?? 390);
@@ -31,4 +33,20 @@ const r = await open(sharp, width);
 await r.page.emulateMedia({ reducedMotion: 'reduce' });
 await ready(r); r.site.mock.quota.workouts = 0; await r.page.click('#save'); await until(r.page, 's4', /limit/); await top(r.page, '#s4');
 await r.page.screenshot({ path: `${folder}/11-check-save-refused.png` });
-await r.close(); await browser.close();
+await r.close();
+
+// The product: demo, plan, race and result. The clock of the page is moved, so the times are real ones.
+const s = await open(sharp, width), q = s.page;
+await q.emulateMedia({ reducedMotion: 'reduce' });
+const shot = (name: string) => q.screenshot({ path: `${folder}/${name}.png` });
+const all = async (name: string) => { await q.setViewportSize({ width, height: await q.evaluate(() => document.documentElement.scrollHeight) }); await shot(name); await q.setViewportSize({ width, height: 844 }); };
+await q.goto(s.site.url); await top(q, '#demo'); await shot('12-demo-1-plan');
+for (const n of ['2-race', '3-cost', '4-next']) { await q.click('#demoNext'); await shot(`13-demo-${n}`); }
+earlier(s); await planned(s); await top(q, '#app'); await shot('14-plan-first-screen'); await all('15-plan-whole');
+await q.check('#minutes-30'); await top(q, '#thePlan'); await shot('16-plan-does-not-fit'); await q.check('#minutes-60');
+await q.click('#start'); await run(s, AFTER.splits.slice(0, 6)); await s.ctx.clock.fastForward(42_000); await q.waitForTimeout(300); await shot('17-race-station');
+await q.click('#pause'); await shot('18-race-paused'); await q.click('#next'); await s.ctx.clock.fastForward((AFTER.splits[6]! - 42) * 1000); await q.click('#next'); await run(s, AFTER.splits.slice(7));
+await see(q, 'Your result', 'h1'); await shot('19-result-first-screen'); await signIn(s); await see(q, 'Your biggest loss', '#cost'); await top(q, '#app'); await shot('20-result-compared'); await all('21-result-whole');
+await confirmed(s); await see(q, 'every value is the same'); await top(q, '#saving'); await shot('22-result-saved');
+await q.click('#toHistory'); await see(q, 'Biggest loss'); await top(q, '#app'); await all('23-history');
+await s.close(); await browser.close();

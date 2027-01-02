@@ -4,6 +4,7 @@
 // has to notice it, and then no other one counts. Next to each bug is that test and what it said.
 //   npm run test:mutants               engine and server, about a minute
 //   npm run test:mutants -- --browser  also the ones that only a browser can see
+//   ID=S4                              only the bugs with this id
 //   JOBS=1                             how many run at once, each in its own copy
 import { execFile } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -105,11 +106,32 @@ const MUTANTS: Mutant[] = [
   { id: 'start', what: 'a cut marker of another id proves that it is another block', file: 'src/core/reconcile.ts', from: "if (markerIds(w.description).length) return 'maybe';", to: 'if (markerIds(w.description).length) return null;', dies: 'same start: the evidence, piece by piece' },
   { id: 'start', what: 'the same record under another id is another block', file: 'src/core/reconcile.ts', from: "JSON.stringify({ ...ours.record, id: '' }) ? 'same' : null;", to: "JSON.stringify({ ...ours.record, id: '' }) ? null : null;", dies: 'guard, same start: the same block is still recognised' },
   { id: 'start', what: 'in the page, the second block is found as the first', file: 'src/core/reconcile.ts', from: "if (apart <= SECOND && work) return twin(sent, w);", to: "if (apart <= SECOND && work) return 'same';", flows: 'same start', dies: 'same start: a second block with other times' },
+
+  // The product. ID=product runs only these.
+  { id: 'product', what: 'a station without an option counts as work', file: 'src/web/session.ts', from: 'if (!s.option || !s.target) { splits[i] = null; paused += took; return null; }', to: 'if (!s.option || !s.target) return null;', dies: 'product: a station without' },
+  { id: 'product', what: 'a swap stays after its gear is gone', file: 'src/web/session.ts', from: 'return o?.station === Number(n) && canUse(o, gear); }', to: 'return o?.station === Number(n); }', dies: 'product: a swap goes' },
+  { id: 'product', what: 'a save without an answer is dropped with the next session', file: 'src/web/session.ts', from: 'routine: waits(d.routine?.state) ? d.routine : null,', to: 'routine: null,', dies: 'product: the next session' },
+  { id: 'product', what: 'the session of one account is given to another', file: 'src/web/session.ts', from: '...(d.owner ? fresh() : d), owner: account', to: '...d, owner: account', dies: 'kept: one that nobody owns' },
+  { id: 'product', what: 'Disconnect leaves what Hevy already has', file: 'src/web/session.ts', from: "(unresolved(d) || d.workout?.state.s !== 'saved')", to: 'Boolean(1)', dies: 'kept: Disconnect removes' },
+  { id: 'product', what: 'Disconnect removes a session that is not in Hevy', file: 'src/web/session.ts', from: "? { ...d, picks: {} } : fresh());", to: '? fresh() : fresh());', dies: 'kept: Disconnect removes' },
+  { id: 'product', what: 'old sessions are never removed', file: 'src/web/session.ts', from: '< now - KEEP_MS)', to: '< 0)', dies: 'kept: damaged' },
+  { id: 'product', what: 'a substitute passes for the station', file: 'src/web/views.ts', from: "(o.basis === 'race' ? o.changes : `In place", to: "(Boolean(1) ? o.changes : `In place", dies: 'words: no substitute' },
+  { id: 'product', what: 'the comparison does not say that it was a substitute', file: 'src/web/views.ts', from: "o.basis === 'race' ? '' : `Done with", to: "Boolean(1) ? '' : `Done with", dies: 'words: a comparison names' },
+  { id: 'product', what: 'a near name is chosen for the athlete', file: 'src/core/hevy.ts', from: ": { exact, suggestions, mustConfirm };", to: ": { exact: exact ?? suggestions[0] ?? null, suggestions, mustConfirm };", dies: 'real list: the same exercise' },
+  { id: 'product', what: 'a routine hides that the exercise has another name', file: 'src/core/hevy.ts', from: "${otherName(s.option, t) ? ` [logged under ${t!.title}]` : ''}", to: '', dies: 'routine: another name' },
+  { id: 'product', what: 'the workout is sent without the tick', file: 'src/web/race.ts', from: "if (ticked !== 'workout' || ", to: 'if (', flows: 'save: nothing without', dies: 'save: nothing without' },
+  { id: 'product', what: 'a tick counts for content that changed after it', file: 'src/web/race.ts', from: "if ($('preview')) $('preview').innerHTML = previewBox();\n  untick();", to: "if ($('preview')) $('preview').innerHTML = previewBox();", flows: 'result: another machine', dies: 'result: another machine' },
+  { id: 'product', what: 'a tap is drawn and not stored', file: 'src/web/race.ts', from: "const stored = write(disk, draft);", to: "const stored = draft.log && !draft.workout ? true : write(disk, draft);", flows: 'race: pause', dies: 'race: pause' },
+  { id: 'product', what: 'a reload in the middle of a save forgets that it was sent', file: 'src/web/race.ts', from: "update(() => ({ workout: { ...r.ok!, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: r.ok!.record.id, at: Date.now() }) } }));", to: "draft = { ...draft, workout: { ...r.ok!, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: r.ok!.record.id, at: Date.now() }) } };", flows: 'save: a lost answer', dies: 'save: a lost answer' },
+  { id: 'product', what: 'the screen lock is never released', file: 'src/web/race.ts', from: 'await l?.release().catch(() => {}); return;', to: 'return;', flows: 'race: the screen', dies: 'race: the screen' },
+  { id: 'product', what: 'an edited workout is left out without a word', file: 'src/web/race.ts', from: 'markerIds(w.description).length) edited++', to: 'markerIds(w.description).length) edited += 0', flows: 'history: sessions', dies: 'history: sessions' },
+  { id: 'product', what: 'what Hevy sent stays on the page after Disconnect', file: 'src/web/race.ts', from: "past = { s: 'no' }; ticked = null; }", to: 'ticked = null; }', flows: 'accounts:', dies: 'accounts:' },
+  { id: 'product', what: 'the home page hands the sign-in to nobody', file: 'src/web/home.ts', from: ".has('connect')) location", to: ".has('nothing')) location", flows: 'history: sessions', dies: 'history: sessions' },
 ];
 
 const root = resolve('.'), browser = process.argv.includes('--browser');
-const list = MUTANTS.filter((m) => browser || !m.flows);
-const TESTS = ['audit', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'reaudit', 'reaudit2', 'samestart', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
+const list = MUTANTS.filter((m) => (browser || !m.flows) && (!process.env.ID || m.id === process.env.ID));
+const TESTS = ['audit', 'hevy', 'loads', 'marker', 'netblock', 'plan', 'product', 'reaudit', 'reaudit2', 'samestart', 'saving', 'server', 'timer', 'web'].map((t) => `test/${t}.test.ts`);
 const copies: string[] = [];
 function newCopy() {
   const dir = mkdtempSync(join(tmpdir(), 'no-sled-'));
@@ -141,7 +163,7 @@ try {
   await Promise.all(Array.from({ length: jobs }, async () => {
     const copy = newCopy();
     // Every copy has to pass before, with the others running too, or a failure would mean nothing.
-    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6') : null);
+    const before = (await engine(copy)) ?? (browser ? await page(copy, 'A3 two,M1,M2 saved without,M4,M5,S4,privacy has,same start,step 6,demo:,plan:,race:,result:,save:,routine:,catalogue:,history: ,accounts:') : null);
     if (before) throw new Error(`The tests fail without any deliberate bug. Fix that first: ${before[0]!.test}: ${before[0]!.why}`);
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');

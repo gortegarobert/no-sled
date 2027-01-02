@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0c0d0c">
-<title>Roxcost</title><link rel="stylesheet" href="/app.css">
+<title>Roxcost</title><link rel="stylesheet" href="/app.css"><script type="module" src="/home.js"></script>
 <meta name="description" content="Train all eight stations with the gear you have. See what each one costs your next run.">
 </head>
 <body><main>
@@ -10,26 +10,37 @@
 <p class="tagline">Train all eight stations with the gear you have. See what each one costs your next run.</p>
 <p>For Hevy athletes who train for hybrid races in a gym without all the kit.</p>
 
-<section><h2>Stations charge the next run</h2>
+<section id="demo" class="demo"><h2>Stations charge the next run</h2>
+<p class="small"><b>Example.</b> Two made-up sessions of the same plan, a week apart. Not a real athlete. The Roxcost engine calculates every figure, and nothing here is saved.</p>
+<div class="pads" id="demoPads" hidden><button class="quiet" id="demoBack">Back</button><button class="quiet" id="demoNext">Next</button></div>
+<div data-step><h3 tabindex="-1">1. A gym without a sled</h3>
+{{DEMO_FIT}}
+{{DEMO_PLAN}}</div>
+<div data-step><h3 tabindex="-1">2. One tap for each segment</h3>
+{{DEMO_RACE}}
+<p>The clock keeps going if the phone locks or the page reloads.</p></div>
+<div data-step><h3 tabindex="-1">3. What the push cost</h3>
 {{COST}}
-<p class="small">One block of tape is one second. The line is the session before: left of it is faster, right of it is slower. Calculated by the Roxcost engine from two sample sessions on the same treadmill at the same level, a week apart. Not a real athlete.</p></section>
+<p class="small">One block of tape is one second. The line is the session before: left of it is faster, right of it is slower. Both sessions used the same treadmill at the same level.</p></div>
+<div data-step><h3 tabindex="-1">4. What to do next, and what Hevy gets</h3>
+{{DEMO_NEXT}}
+<p>This is the note that a private workout would carry. The example is never sent.</p>
+<details><summary>Read the note</summary><pre>{{DEMO_NOTE}}</pre></details></div></section>
 
 <section><h2>What it does with Hevy</h2>
 <ul>
-<li><b>Reads</b> your exercise list and your past sets.</li>
-<li><b>Saves</b> a block you finished as a private workout, only when you confirm it.</li>
+<li><b>Reads</b> your exercise list and your past workouts.</li>
+<li><b>Saves</b> a session you finished as a private workout, or a plan as a new routine. Only when you confirm it.</li>
 <li><b>Leaves</b> your training data in your own Hevy account.</li>
-</ul></section>
-
-<section><h2>What works today</h2>
-<p>Roxcost is in development. The only part you can use is the Hevy connection check: six steps with your own account.</p></section>
+</ul>
+<p>You can plan and race without connecting. Hevy is for saving and comparing.</p></section>
 
 <section><h2>The eight stations</h2>
 <p>In race order, at full race distance. A 1,000 m run comes before each one.</p>
 {{LANES}}</section>
 
-<div class="actionbar"><a class="button" href="/check">Open the connection check</a></div>
+<div class="actionbar"><a class="button" href="/race">Plan your session</a></div>
 </main>
-<footer class="foot"><nav aria-label="Pages"><a href="/check">Connection check</a><a href="/privacy">Privacy</a></nav>
+<footer class="foot"><nav aria-label="Pages"><a href="/race#history">History</a><a href="/check">Connection check</a><a href="/privacy">Privacy</a></nav>
 <p>Independent project. Not affiliated with, endorsed by or sponsored by Hevy or HYROX.</p></footer>
 </body></html>

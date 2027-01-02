@@ -6,7 +6,7 @@ Built by a sledless athlete.
 
 Roxcost is an independent companion for [Hevy](https://www.hevyapp.com/). It builds a hybrid race simulation from the equipment in your gym, saves the finished session to your Hevy account, and compares whole blocks: station, transitions and the run that follows.
 
-**Status:** development. The engine and the Hevy integration are written and tested against a simulated Hevy. They have not yet been run against a real account. See [STATUS.md](STATUS.md). The repository, the Worker and the Hevy app keep the working name, no-sled.
+**Status:** development. The engine and the Hevy integration are written and tested against a simulated Hevy. The connection check passed with a real account on a phone on 2 January 2027. The planner, the race clock and the result have only run against a simulated Hevy. See [STATUS.md](STATUS.md). The repository, the Worker and the Hevy app keep the working name, no-sled.
 
 ## How it is built
 
@@ -14,7 +14,7 @@ Roxcost is an independent companion for [Hevy](https://www.hevyapp.com/). It bui
 | --- | --- |
 | Rules, stations, planner, race clock, net blocks, marker | `src/core` (pure TypeScript, no network) |
 | Sign-in, encrypted session, Hevy requests | `src/worker` (Cloudflare Worker) |
-| Home, connection check, privacy page and visual system | `src/web` |
+| Demo, planner, race clock, result, history, connection check and visual system | `src/web` |
 
 Training data stays in Hevy. The server only keeps a short register of writes, without training data, so that nothing is saved twice ([how](docs/SECURITY.md)). No runtime dependencies.
 
@@ -40,7 +40,7 @@ npm run dev:mock       # http://localhost:8787, with a simulated Hevy and sign-i
 4. Put a contact address in `site.json`. The privacy page shows it.
 5. Run `npm run deploy`, or connect the repository to Cloudflare Workers Builds. The first deploy creates the Durable Object class `WriteLedger`. Nothing has to be created by hand.
 
-Then open `/check` and follow the six steps.
+Then open `/check` and follow the six steps. The product is at `/race`.
 
 ## Documents
 

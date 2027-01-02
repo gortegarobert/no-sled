@@ -16,6 +16,9 @@ These are product decisions, not sports science.
 - **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. It never changes the athlete's goal.
 - **Double tap:** two taps within 0.8 s count as one.
 - **Practice rounds:** three.
+- **A station without an option** is not work. In the race it has one tap to go on, its time is added to the pauses, and the session is partial.
+- **A time corrected by hand** says so in the result, in Hevy and in every comparison that uses it.
+- **Exercise names.** Only the same exercise by name is chosen for the athlete. Without one, the station goes in the description, or under the exercise the athlete picks, and the description says what was really done.
 
 ## Timing
 

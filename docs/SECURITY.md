@@ -106,6 +106,15 @@ The old registers stay until their own 40 days are over.
 - **The save.** An answer about a save counts only while it is the one on record. Reading a workout back late does not touch the next one.
 - **Step 6.** A recovery belongs to one account, one save and one Disconnect after it. If any of them changes before its answer comes, here or in another tab, the answer is dropped. Every save and every new recovery first take back the last result, the comparison of the count included, so nothing old can be read as today's.
 
+### The product page, `/race`
+
+- It saves with the same routes, the same register and the same lock as `/check`. A workout and a routine are two actions, each with its own tick and its own record. The tick belongs to one exact content: any change takes it back.
+- The session is stored after every tap, before anything is drawn. What is kept is listed on the privacy page. It works without an account.
+- A session that nobody owns belongs to the first account that connects. From then on it is put aside when another account connects, and comes back with its own. If the browser cannot put it aside, the other account is not let in on this page.
+- Once it is sent, a session cannot be corrected or undone: it is what was sent. After Disconnect it goes if Hevy has it, and stays if not.
+- Sign-in returns only to `/` and `/check`. The home page passes its answer on to `/race`.
+- The demo of the home page is calculated by the build. Its script has no way to ask Hevy for anything nor to store anything, and a test checks it.
+
 ### Cost on the free plan
 
 | | Per save | Per check | Free limit |
