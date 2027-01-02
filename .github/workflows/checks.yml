@@ -19,7 +19,8 @@ jobs:
           - { os: ubuntu-latest, channel: chrome }
           - { os: windows-latest, channel: msedge }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Linux needs about 20 with everything. This is only a stop for something that hangs.
+    timeout-minutes: 35
     steps:
       # The whole history: test:worker builds the deployed version from its commit.
       - uses: actions/checkout@v4

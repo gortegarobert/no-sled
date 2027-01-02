@@ -224,7 +224,10 @@ const node = (cwd: string, args: string[], env: Record<string, string> = {}, tim
 });
 /** The failure that shows that this bug was noticed, and not that something else went wrong. */
 const noticed = (m: Mutant, all: Failure[]) => all.find((f) => /^AssertionError\b/.test(f.why) && (!m.dies || f.test.startsWith(m.dies)));
-const engine = (cwd: string) => node(cwd, ['--import', 'tsx', '--test', '--test-reporter=spec', ...TESTS]);
+/** The files with the test that has to notice the bug: no other one can count. All of them if its name is not written whole in any file. */
+const text = new Map(TESTS.map((f) => [f, readFileSync(join(root, f), 'utf8')]));
+const filesOf = (m: Mutant) => { const some = m.dies ? TESTS.filter((f) => text.get(f)!.includes(m.dies!)) : []; return some.length ? some : TESTS; };
+const engine = (cwd: string, files = TESTS) => node(cwd, ['--import', 'tsx', '--test', '--test-reporter=spec', ...files]);
 const page = async (cwd: string, flows: string, timeout?: number) => (await node(cwd, ['scripts/build.mjs'])) ?? node(cwd, ['--import', 'tsx', 'scripts/browser-check.ts'], { ONLY: flows, WIDTHS: '390' }, timeout);
 
 const jobs = Number(process.env.JOBS) || Math.max(1, Math.min(4, Math.floor(availableParallelism() / 3)));
@@ -240,7 +243,7 @@ try {
     for (let m = queue.shift(); m; m = queue.shift()) {
       const path = join(copy, m.file), good = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
       writeFileSync(path, good.replace(m.from, () => m!.to));
-      const by = m.flows ? await page(copy, m.flows) : await engine(copy);
+      const by = m.flows ? await page(copy, m.flows) : await engine(copy, filesOf(m));
       writeFileSync(path, good);
       const f = by && noticed(m, by);
       if (!f) missed++;

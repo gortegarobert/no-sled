@@ -111,7 +111,7 @@ Asked by the owner on 2 January 2027, after seeing the first real routine: a not
 
 ## Tests of the current code
 
-Run on commit `3654ecb`. After it, only this file, three checks of `test/core.test.ts` and `scripts/mutants.ts` changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
+Run on commit `3654ecb`. After it, only this file, three checks of `test/core.test.ts`, `scripts/mutants.ts` (each bug runs only the files with the test that has to notice it) and the workflow of GitHub changed. Hevy is **simulated** in every row: it was written from the public reference and proves our side only.
 
 On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 
