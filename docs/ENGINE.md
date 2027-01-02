@@ -14,7 +14,11 @@ These are product decisions, not sports science.
 - **Alternatives** are offered only when they make the whole plan ready. Less volume or more time does not fix a station that has no option.
 - **No safe option** is a valid answer. With no equipment at all, the pull and the carry stay open.
 - **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. The athlete can give another pace, from 2:00 to 15:00 per km. It changes the estimate, whether it fits and the ways out, and nothing else of the plan. It is not sent to Hevy or to our server, and it never changes the athlete's goal.
-- **Double tap:** two taps within 0.8 s count as one.
+- **Double tap:** two taps within 0.8 s count as one, whatever the first one did: start, next, resume or undo.
+- **Nothing takes zero seconds.** A segment of less than a second cannot be completed, and a time cannot be corrected to zero.
+- **Work by time** is the time that the station took, not its target. If part of it was a rest, the athlete can type fewer seconds, never more.
+- **A load that was cleared** stays empty. The one of the plan does not come back.
+- **A routine** alternates a run and its station. Each exercise has a note with its target and what it replaces. A station without an exercise is named before saving, and then the title and the notes say that the routine is incomplete.
 - **Practice rounds:** three.
 - **A station without an option** is not work. In the race it has one tap to go on, its time is added to the pauses, and the session is partial.
 - **A time corrected by hand** says so in the result, in Hevy and in every comparison that uses it.
@@ -26,13 +30,15 @@ Run, Roxzone In, station, Roxzone Out, repeated, ending at station 8. 31 segment
 
 The clock stores timestamps only and recomputes everything from them. Cumulative times are rounded to whole seconds, so splits always add up to the total. The pause is what is left between the rounded total and the rounded active time. It is never rounded on its own, because that could add a second.
 
+A session that ends early keeps the real moment of its end. The segment that was left is not work: it is not in the active time, and it is in the elapsed time.
+
 ## Net block
 
 Stations 1 to 7: Roxzone In + station + Roxzone Out + next run. Station 8: Roxzone In + wall balls. Run 1 stands alone. Together they equal active time.
 
 Delta is current minus previous. Negative is faster.
 
-Two blocks are comparable only with the same division, format, run surface, exercise, work, load, level and machine, and only when what makes the work hard is known. Two blanks are not two equal values.
+Two blocks are comparable only with the same division, format, run surface, exercise, work, load, level and machine, and only when what makes the work hard is known. Two blanks are not two equal values. Work by time is the real seconds, so 60 s and 90 s of rowing are different work and are not compared. Sessions saved before this rule can say more seconds of work than the station took: they are not compared either.
 
 | The exercise depends on | It needs |
 | --- | --- |

@@ -19,7 +19,7 @@ Read on 1 January 2027. The developer portal is rendered by JavaScript, so it wa
 | Number types | `reps`, `distance_meters` and `duration_seconds` are integers. `weight_kg` is a number | docs |
 | RPE | Only 6, 7, 7.5, 8, 8.5, 9, 9.5, 10. 6.5 is not accepted | docs |
 | Privacy | `is_private` defaults to **false** | docs |
-| Notes | Exercise `notes` is deprecated in favour of `pinned_notes`. We use neither | docs |
+| Notes | Exercise `notes` is deprecated in favour of `pinned_notes`. A routine is sent with `pinned_notes`, and `GET /v1/routines` is documented to return them. The notes of the routine itself are not in that answer. Read on 2 January 2027. **Not seen yet with a real account** | docs |
 | Routines | Free accounts: 4, not counting routines inside programs. Error `routine-limit-exceeded`, 403 | docs |
 | Race standards | Season 26/27 Singles, sections 4.1 and 8 | HYROX rulebook PDF |
 | Branding | The Hevy name may describe compatibility. No Hevy logo, no suggestion of endorsement | terms, 11 |
@@ -68,5 +68,18 @@ Read by `/check` in gate B with a real account: 451 exercises in 5 pages. Names 
 | Nothing near | Mountain climbers, squat thrusts |
 
 For the last two rows nothing is chosen. The athlete can pick any exercise that can store the same unit, and then the description of the workout, or the note of the routine, says what was really done and under which name it is logged. Otherwise the station is only in the description.
+
+## Added on 2 January 2027, from the first real routine
+
+The owner created a Full routine with a real account and a phone. It had only the cable row, the farmers carry, the lunges and the wall balls, and three runs in a row.
+
+| Station that was missing | What is known |
+| --- | --- |
+| Treadmill sled push | **Ours.** Hevy has no exercise with that name, so nothing is chosen. The page sent the routine without it, and said so only in a closed list and in the notes |
+| SkiErg, burpee broad jumps, RowErg | **Cause not established.** With the real names and types of the list, the code of that day does send them, and the simulated Hevy keeps them. The four that were missing are all stored by distance and time, and so is the run, which was kept. Only the notes of that routine, or a new one that is read back, can tell whether we did not send them or Hevy did not keep them |
+
+The pictures of that routine, sent by the owner the same day, show the same order, notes folded after two lines, and the cable row without a load. No set of gear with the real list leaves out exactly those four stations.
+
+So both ends are covered: what will not be sent is named before saving, and what Hevy did not keep is named after reading the routine back.
 
 Also seen with the real account: a description of 391 characters came back whole, and the workout was read back identical. Not reported: whether `GET /v1/workouts/count` equals the list (point 7).

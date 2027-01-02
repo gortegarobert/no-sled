@@ -1,6 +1,6 @@
 # Status
 
-Updated 2 January 2027, with the core of the product written.
+Updated 2 January 2027, with the corrections of the first audit of the product.
 
 **Gate B passed on 2 January 2027**, run by the owner with a real Hevy account on a physical phone. Two things of its list were not reported. They are below.
 
@@ -11,7 +11,7 @@ The public name is **Roxcost**. Repository, Worker, address, Hevy app and the ti
 | A. Audit and data model | Done |
 | B. Real integration | **Passed** on 2 January 2027, with a real account |
 | Visual system | Done and approved |
-| C. Product interface | Layer 1 merged in `f43ab3d`, and the build of Cloudflare for that commit passed. Three corrections after a judge tried it without an account, below, are in a pull request. Tested with a simulated Hevy. **Not used yet with a real account or on a phone** |
+| C. Product interface | Layer 1 merged in `f43ab3d`, and the build of Cloudflare for that commit passed. The core is in production at `a42e215`. The owner used it on a phone with a real account: session, save and history went well, and the routine came out incomplete. The first audit found seven blocking faults. **All of it is corrected in a pull request, not deployed, and not tried yet with a real account** |
 | D. Validation and freeze | Not started |
 | E. Planner and AI | The planner by rules is in phase C. AI not started |
 | F. Entry | Not started |
@@ -30,6 +30,35 @@ Real account, physical phone, `/check` in production at `ef828c2`.
 | Recover, after disconnecting and connecting again | 1 recovered, identical to what was saved |
 
 **Not in the report, so still open:** whether the count of workouts equals the list (`workout_count`), and whether the same save sent twice gives one workout with the register in production.
+
+## First use with a real account, as reported by the owner
+
+2 January 2027, `/race` in production, physical phone.
+
+| What | Result |
+| --- | --- |
+| A session, its save and the history | Went well |
+| Routine of a Full | Created without an error, **incomplete**: no SkiErg, push, burpees or RowErg, and three runs in a row. Sets and repetitions hard to read |
+
+Why each station was missing is in `docs/AUDIT.md`. For the push it is known. For the other three it is **not**.
+
+## First audit of the product, commit `a42e215`
+
+Seven blocking findings, corrected in this change. Each one has tests that follow the steps of the report, in `scripts/core-flows.ts` (browser) and `test/core.test.ts` (engine). On the source of `a42e215` the browser ones of A1 to A7 fail, except one guard. Closed only when the auditor repeats them.
+
+| Finding | What changed |
+| --- | --- |
+| A1 a new session kept the account of the deleted one | It has no account until somebody connects, and everything put aside has its own entry |
+| A2 data in sight after Disconnect | Both pages and every tab drop it when they are told, also if the server does not answer. A routine without an answer waits for its account |
+| A3 work by time | The record, the description and the exercise have the real seconds. Different amounts are not compared |
+| A4 double tap | It counts after any tap, undo included. Nothing is completed in zero seconds |
+| A5 a session that ends early | It keeps the elapsed time and the real moment of the end |
+| A6 a load that was cleared | It stays empty, and every load is in sight before creating the routine |
+| A7 the history arrives while the page is in use | The page is not drawn under a finger, ticks and fields stay, and an old list does not hide a save. No timeout was changed. The one failure on Linux fits this, and that is not proven |
+
+With them, from the owner and the judge: a routine is never incomplete without saying so, it is read back, and its title has no code. The comparison shows Run 1, so that it adds up. History after deleting a session could not be made to fail: it has tests, and it no longer depends on the browser announcing the new address.
+
+M1 and M2 of the report are not in this change.
 
 ## Product, layer 1
 
@@ -79,8 +108,8 @@ On the owner's computer (Windows 11 ARM64, Node 26.15.1), 2 January 2027:
 | `npm run test:worker`: built Worker and Durable Object | Simulated Hevy, local workerd | 14 of 14 |
 | `npm run test:browser`: 100 flows at 320, 390 and 430 px, and the network guard. One build, and the three widths at the same time | Simulated Hevy, automated Edge 159.0.4402.78 | 300 of 300, and the guard at each width |
 | `npm run test:mutants -- --browser` | Simulated Hevy, Node and automated Edge | 117 of 117 caught |
-| Product with a real Hevy account: a whole session, a routine, the history | | **Not done** |
-| Product on a physical phone: taps while training, locked screen, screen kept on, fonts of iPhone and Android | | **Not done** |
+| This change with a real Hevy account: the corrected routine above all, and whether Hevy gives back the notes of its exercises | | **Not done** |
+| On a physical phone: a whole race in real time, locked screen, screen kept on, fonts of iPhone and Android | | **Not reported** |
 
 In those flows the clock of the page is moved by the test. A race of 40 minutes in real time has not been run.
 
@@ -156,7 +185,7 @@ The OAuth app "No Sled" exists, created with a free Hevy account.
 
 ## Deployment
 
-What is in production is `main`, commit `ef828c2`, with the design. Checked on 2 January 2027: `check.js` and `app.css` of the public site are the ones built from that commit. The code of the Worker itself cannot be compared from outside.
+What is in production is `main`, commit `a42e215`. Checked on 2 January 2027: `race.js`, `check.js`, `home.js` and `app.css` of the public site are the ones built from that commit. The code of the Worker itself cannot be compared from outside.
 
 Cloudflare Workers Builds deploys every push to `main`: build `npm run build`, deploy `npx wrangler deploy`, preview builds off.
 
@@ -195,7 +224,8 @@ Stop date: 8 January 2027.
 
 ## Open
 
-- Contact address: chosen by the owner on 2 January 2027, in `site.json`. `/privacy` shows it in the build, and "address pending" is gone. In production it shows after the merge of [no-sled#4](https://github.com/gortegarobert/no-sled/pull/4).
+- Contact address: chosen by the owner on 2 January 2027, in `site.json`. `/privacy` shows it in the build, and "address pending" is gone. Merged in [no-sled#4](https://github.com/gortegarobert/no-sled/pull/4).
 - `npm ci` reports 3 high severity advisories in development tools. The second audit reviewed them: nothing of theirs is shipped.
-- In Hevy, the title of a saved routine now ends in a code of 10 characters instead of 4. `/check` saves no routines.
+- The title of a saved routine has no code any more. It is in the note of its last exercise. `/check` saves no routines.
+- Why Hevy showed the owner's routine without SkiErg, burpees and RowErg. The notes of that routine in Hevy, or a new one read back, will tell.
 - Limits that remain by design are in `docs/SECURITY.md` ("What is left") and `docs/AUDIT.md`.

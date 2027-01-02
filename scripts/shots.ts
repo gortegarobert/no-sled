@@ -49,4 +49,18 @@ await q.click('#pause'); await shot('18-race-paused'); await q.click('#next'); a
 await see(q, 'Your result', 'h1'); await shot('19-result-first-screen'); await all('19a-result-without-account'); await q.click('#seeCompared'); await all('19b-result-without-account-example'); await q.evaluate(() => document.querySelector('#seeCompared')!.scrollIntoView({ block: 'start' })); await shot('19c-result-example-screen'); await q.click('#seeCompared'); await signIn(s); await see(q, 'Your biggest loss', '#cost'); await top(q, '#app'); await shot('20-result-compared'); await all('21-result-whole');
 await confirmed(s); await see(q, 'every value is the same'); await top(q, '#saving'); await shot('22-result-saved');
 await q.click('#toHistory'); await see(q, 'Biggest loss'); await top(q, '#app'); await all('23-history');
-await s.close(); await browser.close();
+await s.close();
+
+// The routine: a station without its exercise, every station chosen, created, and one that Hevy did not keep whole.
+const t = await open(sharp, width), u = t.page;
+await u.emulateMedia({ reducedMotion: 'reduce' });
+/** Only the routine, in one piece. */
+const routine = async (name: string) => { await u.setViewportSize({ width, height: await u.evaluate(() => document.documentElement.scrollHeight) }); await u.locator('#routine').screenshot({ path: `${folder}/${name}.png` }); await u.setViewportSize({ width, height: 844 }); };
+await planned(t); await u.check('#format-F'); await u.check('#minutes-90'); await signIn(t, 'code-a', '#routine a'); await u.click('#prepare'); await see(u, 'This is what will be created');
+await top(u, '#routine'); await u.screenshot({ path: `${folder}/24-routine-station-missing.png` }); await routine('24a-routine-station-missing-whole');
+await u.selectOption('#pick-tsp', 'MOCK-SLED'); await u.locator('#routineNotes summary').click(); await routine('25-routine-complete-before-saving');
+await u.check('#tick-routine'); await u.click('#saveRoutine'); await see(u, 'exercises are there, in order'); await routine('26-routine-read-back');
+await u.click('#closeRoutine'); await u.click('#prepare'); await u.check('#tick-routine');
+t.site.mock.read = (c, x) => (/^\/v1\/routines\/./.test(c.path) ? { routine: { ...x.routine, exercises: x.routine.exercises.filter((e: any) => !['MOCK-SKI', 'MOCK-BBJ', 'MOCK-ROW'].includes(e.exercise_template_id)) } } : undefined);
+await u.click('#saveRoutine'); await see(u, 'Hevy did not keep'); await routine('27-routine-hevy-did-not-keep');
+await t.close(); await browser.close();
