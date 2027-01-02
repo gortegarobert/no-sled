@@ -38,9 +38,9 @@ Real account, physical phone, `/check` in production at `ef828c2`.
 | What | Result |
 | --- | --- |
 | A session, its save and the history | Went well |
-| Routine of a Full | Created without an error, **incomplete**: no SkiErg, push, burpees or RowErg, and three runs in a row. Sets and repetitions hard to read |
+| Routine of a Full | Created without an error, **without the sled push**. The other seven stations were there, hard to tell from the runs |
 
-Why each station was missing is in `docs/AUDIT.md`. For the push it is known. For the other three it is **not**.
+Seen in pictures of the whole routine sent by the owner. Hevy kept the 15 exercises that were sent. Causes in `docs/AUDIT.md`.
 
 ## First audit of the product, commit `a42e215`
 
@@ -227,5 +227,4 @@ Stop date: 8 January 2027.
 - Contact address: chosen by the owner on 2 January 2027, in `site.json`. `/privacy` shows it in the build, and "address pending" is gone. Merged in [no-sled#4](https://github.com/gortegarobert/no-sled/pull/4).
 - `npm ci` reports 3 high severity advisories in development tools. The second audit reviewed them: nothing of theirs is shipped.
 - The title of a saved routine has no code any more. It is in the note of its last exercise. `/check` saves no routines.
-- Why Hevy showed the owner's routine without SkiErg, burpees and RowErg. The notes of that routine in Hevy, or a new one read back, will tell.
 - Limits that remain by design are in `docs/SECURITY.md` ("What is left") and `docs/AUDIT.md`.

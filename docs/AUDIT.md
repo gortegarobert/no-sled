@@ -71,15 +71,12 @@ For the last two rows nothing is chosen. The athlete can pick any exercise that 
 
 ## Added on 2 January 2027, from the first real routine
 
-The owner created a Full routine with a real account and a phone. It had only the cable row, the farmers carry, the lunges and the wall balls, and three runs in a row.
+The owner created a Full routine with a real account and a phone, and it looked as if four stations were missing. Pictures of the whole routine and of its notes settled it: Hevy kept the 15 exercises we sent, in order, and **only the sled push was missing**.
 
-| Station that was missing | What is known |
+| What was seen | Cause |
 | --- | --- |
-| Treadmill sled push | **Ours.** Hevy has no exercise with that name, so nothing is chosen. The page sent the routine without it, and said so only in a closed list and in the notes |
-| SkiErg, burpee broad jumps, RowErg | **Cause not established.** With the real names and types of the list, the code of that day does send them, and the simulated Hevy keeps them. The four that were missing are all stored by distance and time, and so is the run, which was kept. Only the notes of that routine, or a new one that is read back, can tell whether we did not send them or Hevy did not keep them |
+| No push, and runs 2 and 3 in a row | Hevy has no exercise called Treadmill Sled Push, so nothing is chosen. The page created the routine without it, and said so only in a closed list and in the notes, which Hevy folds after two lines |
+| SkiErg, burpees and RowErg passed unnoticed | They are there. Hevy shows them in kilometres and time, as a run: 1,000 m of SkiErg is "1", and 80 m of burpees is "0.08". The columns belong to the exercise, and the API has no field for them |
+| The cable row had no load | It was sent without one, and nothing said so |
 
-The pictures of that routine, sent by the owner the same day, show the same order, notes folded after two lines, and the cable row without a load. No set of gear with the real list leaves out exactly those four stations.
-
-So both ends are covered: what will not be sent is named before saving, and what Hevy did not keep is named after reading the routine back.
-
-Also seen with the real account: a description of 391 characters came back whole, and the workout was read back identical. Not reported: whether `GET /v1/workouts/count` equals the list (point 7).
+Now what will not be sent is named before saving, in the title and in the first line of the notes. Each exercise has a note with its station and its target in its own unit, a missing load is said, and the routine is read back to name anything that Hevy did not keep.

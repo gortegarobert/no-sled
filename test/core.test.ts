@@ -127,7 +127,7 @@ test('core routine: a run and then its station, eight times, and each target in 
 test('core routine: what Hevy gives back is compared one by one, and every loss has a name', () => {
   const p = buildPlan({ division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill' }), sent = buildRoutine(p, MAPPING, 'aaaaaaaaaa').routine.exercises as unknown as SavedExercise[], check = (exercises: SavedExercise[]) => verifyRoutine(p, MAPPING, {}, { exercises });
   assert.deepEqual(check(sent), { sent: 16, missing: [], changed: [], extra: 0 });
-  // What the owner saw: the exercises by distance and time were not there.
+  // The first real routine came back whole. This is the case in which it does not.
   assert.deepEqual(check(sent.filter((e) => !['MOCK-SKI', 'MOCK-SLED', 'MOCK-BBJ', 'MOCK-ROW'].includes(e.exercise_template_id))).missing, ['SkiErg, station 1', 'Treadmill Sled Push, station 2', 'Burpee Broad Jumps, station 4', 'RowErg, station 5']);
   const other = structuredClone(sent); other[15]!.sets[0]!.reps = 7; assert.deepEqual(check(other).changed, ['Wall Balls, station 8']); assert.equal(check([...sent, sent[0]!]).extra, 1); assert.equal(check([]).missing.length, 16);
 });
