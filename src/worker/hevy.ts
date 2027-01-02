@@ -1,4 +1,5 @@
 import type { SavedExercise, SavedWorkout, Template, Unreadable } from '../core/hevy.ts';
+import type { OwnExercise } from '../core/own.ts';
 import type { SavedRoutine } from '../core/reconcile.ts';
 
 export const HEVY_WEB = 'https://hevy.com';
@@ -7,7 +8,7 @@ const TIMEOUT_MS = 20_000;
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type ApiError =
-  | 'invalid' | 'reauth' | 'forbidden' | 'routine_limit' | 'rate_limited' | 'not_found' | 'hevy_down'
+  | 'invalid' | 'reauth' | 'forbidden' | 'routine_limit' | 'exercise_limit' | 'rate_limited' | 'not_found' | 'hevy_down'
   /** Hevy answered a read with something that is not what was asked for. It proves nothing. */
   | 'unreadable'
   /** The write may or may not have happened. */
@@ -32,7 +33,7 @@ async function call(f: Fetch, token: string, path: string, init: RequestInit = {
   if (res.status === 401) throw new HevyError('reauth', 401);
   if (res.status === 403) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new HevyError(body?.error === 'routine-limit-exceeded' ? 'routine_limit' : 'forbidden', 403);
+    throw new HevyError(body?.error === 'routine-limit-exceeded' ? 'routine_limit' : body?.error === 'exceeds-custom-exercise-limit' ? 'exercise_limit' : 'forbidden', 403);
   }
   if (res.status === 429) throw new HevyError('rate_limited', 429);
   if (res.status === 404 && !write) throw new HevyError('not_found', 404);
@@ -87,6 +88,8 @@ const routine = (r: Raw): SavedRoutine => ({
   ...missing({ title: typeof r.title === 'string', created_at: isDate(r.created_at), exercises: r.exercises.every(isExercise) }),
 });
 export const PAGE_SIZE = 10;
+/** Pages of the exercise list. Twice in one request, it stays inside 50 outgoing requests. */
+const MAX_LIST = 20;
 const HEVY_ID = /^[A-Za-z0-9-]{1,64}$/;
 const isItem = (x: unknown): x is Raw => {
   const i = x as Raw | null | undefined;
@@ -115,6 +118,23 @@ export const hevy = (f: Fetch, token: string) => ({
     const x = (await call(f, token, `/v1/exercise_templates${q(page, 100)}`)) as Raw;
     const items: Template[] = (x.exercise_templates ?? []).map((t: Raw) => ({ id: t.id, title: t.title, type: t.type, equipment: t.equipment ?? null, isCustom: !!t.is_custom }));
     return { page: x.page, pageCount: x.page_count, items };
+  },
+  /** The whole list, or an error. It decides whether an exercise is created, so a part of it is not enough. */
+  async everyTemplate(): Promise<Template[]> {
+    const all: Template[] = [];
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const x = (await call(f, token, `/v1/exercise_templates${q(page, 100)}`)) as Raw | null, rows: unknown = x?.exercise_templates;
+      if (!Array.isArray(rows) || x!.page !== page || !Number.isInteger(x!.page_count) || x!.page_count < 1 || x!.page_count > MAX_LIST || (!rows.length && page < x!.page_count)
+        || !rows.every((t: Raw | null) => typeof t?.id === 'string' && HEVY_ID.test(t.id) && typeof t.title === 'string' && typeof t.type === 'string')) throw new HevyError('unreadable', 502);
+      all.push(...rows.map((t: Raw) => ({ id: t.id, title: t.title, type: t.type, equipment: t.equipment ?? null, isCustom: t.is_custom === true })));
+      pages = x!.page_count;
+    }
+    return all;
+  },
+  /** Documented: 200 with the id as a number. The id that counts is the one in the list, so this one is only a note. */
+  async createExercise(exercise: OwnExercise): Promise<string> {
+    const x = (await call(f, token, '/v1/exercise_templates', { method: 'POST', body: JSON.stringify({ exercise }) })) as Raw | null;
+    return String(x?.id ?? '').slice(0, 64) || 'created';
   },
   async history(templateId: string, since: string) {
     const x = (await call(f, token, `/v1/exercise_history/${encodeURIComponent(templateId)}?start_date=${encodeURIComponent(since)}`)) as Raw;

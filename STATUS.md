@@ -78,7 +78,7 @@ M1 and M2 of the report are not in this change.
 | --- | --- |
 | The result gave no analysis without Hevy | Station, Roxzone, next run and whole block of each station, as a baseline and without causes. "See it compared" opens two made-up sessions, compared by the engine in the page. The same blocks stay after connecting, if Hevy has nothing equal |
 | The tape of the next run crossed the line | The sum is written, and every tape starts at the line. Transitions have their own term and row if they changed, and if not, the block says so |
-| The estimate was one figure | Runs, stations and transitions, with the pace. An optional pace changes the estimate, whether it fits and the ways out. It is kept apart from the plan and is never sent |
+| The estimate was one figure | Runs, stations and transitions, with the pace. An optional pace changes the estimate, whether it fits and the ways out. It is kept apart from the plan. Since the corrected routine, it is the time of its runs |
 
 Equivalences, saves, history and the race clock did not change. The cost block is the same piece everywhere, so history shows the new drawing too.
 
@@ -94,6 +94,10 @@ Rules in [docs/DESIGN.md](docs/DESIGN.md). Applied to `/`, `/check` and `/privac
 ### Step 4 and the report after a second save
 
 Found while designing, and corrected at the request of the owner. After one save that went well and a second one without an answer, the report still had the result of the first, and a reload wrote "Saved in Hevy" in step 4. Now every save takes back the earlier result of steps 4 and 5 from the page, the report and what the browser stores. While a save waits, step 4 and the report say that it is pending, also if an earlier version left something stored. The three flows that reproduce it are in commit `516bb98`, where they fail, and the three deliberate bugs are marked `S4`.
+
+## The target inside each exercise
+
+Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is added to the athlete's own exercises, once for each account. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
 
 ## Tests of the current code
 
@@ -181,7 +185,7 @@ Not repeated on the current code, or replaced.
 The OAuth app "No Sled" exists, created with a free Hevy account.
 
 - Redirect URI: `https://no-sled.iap-enlace.workers.dev/oauth/callback`
-- Scopes: `modify-workout`, `modify-routine`, `read-exercise`
+- Scopes: `modify-workout`, `modify-routine`, `read-exercise`. **The owner has to change the last one to `modify-exercise`**, and then connect again. Until then a routine that needs an exercise of the athlete's own says that Hevy refused it, and can go without it
 
 ## Deployment
 

@@ -83,17 +83,27 @@ The register compares content, and a title is how the content looks. So the fing
 - A routine without an answer is put aside, out of sight, and only its account can check it.
 - After a sign-in, a session with an owner is not drawn until the server says who has connected.
 
+### Exercises of the athlete's own
+
+`POST /api/exercises` adds one of the exercises of `src/core/own.ts`. The browser sends only its code, never a name or a type. It asks for the same as any other write: our page, the token of the session, the confirmation and the same account.
+
+1. The whole list of Hevy is read. If one of the athlete's own has the same name and type, that one is used. A list that is not whole adds nothing.
+2. The register lets one request through. Its row has the code as its id, so there is one for each account and exercise, whatever the tab.
+3. The list is read again to take the id from there.
+
+If the answer is lost, the next try begins with the list. If it is not there, two minutes have to pass since the first request. **What is left:** if Hevy took longer than that to show in its list an exercise that it had created, a second one could be added. Nothing suggests that it does, and it has not been measured.
+
 ### What the register stores
 
 One Durable Object per Hevy account. Its name is an HMAC-SHA-256 of the Hevy user id. It has one row per save:
 
 | Column | Content |
 | --- | --- |
-| `kind` | Workout or routine |
-| `id` | The 10 random characters of the save. They are also in Hevy: in the marker of a workout, and in a note of a routine |
+| `kind` | Workout, routine or exercise |
+| `id` | The 10 random characters of the save. They are also in Hevy: in the marker of a workout, and in a note of a routine. For an exercise, the three letters of its code |
 | `print` | Fingerprint of the content: HMAC-SHA-256 with a key derived from `SESSION_KEY` |
 | `state` | One of the states above |
-| `hevy_id` | The whole id that Hevy gave to the workout or routine |
+| `hevy_id` | The whole id that Hevy gave to the workout or routine. For an exercise, what it answered when it was created |
 | `at`, `touched` | When it was sent, and when the row last changed |
 | `gen` | Random code of the attempt |
 | `scan` | Only during a search: when it began, page, number of pages, count, the first 13 characters of every Hevy id read, and the **whole** id of up to two possible matches. Also whether something could not be read, and the version of the rules |

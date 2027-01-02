@@ -15,6 +15,13 @@ export const WORDS: Record<string, string> = {
   register_full: 'Roxcost already has as many saves on record as it can keep for this account, so nothing was sent. Each record is deleted 40 days after it last changed.',
 };
 
+/** Why an exercise could not be added to the athlete's own list. Nothing else was sent. */
+export const OWN_WORDS: Record<string, string> = {
+  forbidden: 'Hevy did not let Roxcost add exercises to your list. Disconnect, connect again and accept the permission for exercises.',
+  exercise_limit: 'Your Hevy account has no room for another exercise of your own. Free accounts can have 7.',
+  pending: 'We cannot tell yet if the exercise was added to your list, so the routine was not created. Wait two minutes and try again. It will not be added twice.',
+};
+
 /** What the athlete reads when a read fails. It says nothing about any save, because a read cannot know. */
 export const READING: Record<string, string> = {
   reauth: 'Your Hevy connection has ended. Connect again.',

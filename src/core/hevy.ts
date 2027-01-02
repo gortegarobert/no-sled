@@ -3,6 +3,7 @@ import { optionByCode, type StationOption } from './stations.ts';
 import type { Plan, PlannedStation } from './plan.ts';
 import { SEGMENTS, activeS, elapsedS, isPartial, roxzoneS, type Performed, type SessionRecord } from './segments.ts';
 import { checksum, decodeMarker, encodeMarker } from './marker.ts';
+import { findOwn, ownExercise, readsWell, type OwnExercise } from './own.ts';
 
 export interface Template { id: string; title: string; type: string; equipment?: string | null; isCustom?: boolean }
 export interface Mapping { run: Template | null; stations: Partial<Record<StationNo, Template | null>> }
@@ -38,6 +39,15 @@ export function matchTemplate(titles: readonly string[], unit: Unit, catalogue: 
 }
 export const matchOption = (o: StationOption, catalogue: readonly Template[]) =>
   matchTemplate(o.hevyTitles, o.unit, catalogue, o.confirmMapping ?? false);
+/**
+ * For a routine, where the exercise itself has to say what to do. Only those that can be read count: the
+ * one Hevy has, or the athlete's own. `own` is the one to create if there is neither.
+ */
+export function matchRoutine(o: StationOption, catalogue: readonly Template[]): Match & { own: OwnExercise | null } {
+  const list = catalogue.filter((t) => readsWell(o, t)), m = matchOption(o, list), own = ownExercise(o.code), mine = own && findOwn(own, list);
+  if (m.exact || !mine) return { ...m, own: m.exact ? null : own };
+  return { ...m, exact: mine, suggestions: m.suggestions.filter((t) => t !== mine), own: null };
+}
 
 // ---------------------------------------------------------------- payloads
 export interface HevySet {
@@ -172,51 +182,60 @@ function stationText(s: PlannedStation, loads: Loads): string {
   const o = s.option!, kg = loadFor(s, loads);
   return `${o.name}, ${plannedText(s.target!.unit, s.target!.value)}${kg !== null ? ` at ${kg} kg${perHandText(o)}` : o.load === 'race' || o.load === 'self' ? ', no load set' : ''}`;
 }
+/** Seconds for the exercises that Hevy shows with distance and time: the pace of the plan for a run, and its estimate for a machine. */
+const runTime = (plan: Plan) => Math.round((plan.runM * plan.paceSPerKm) / 1000);
+const stationTime = (s: PlannedStation, t: Template | null | undefined) => (s.target?.unit === 'm' && t?.type === 'distance_duration' ? s.estimateS : null);
+const inAbout = (seconds: number | null) => (seconds === null ? '' : ` in about ${clock(seconds)}`);
 /** One exercise of a routine. `target` is what the athlete confirms: the amount and the load, or that there is none. */
 export interface Step { name: string; target: string; template: Template; set: HevySet; notes: string[] }
-/** Run, station, run, station, in race order. A station that is not an exercise stays in the note of its run. */
-export function routineSteps(plan: Plan, mapping: Mapping, loads: Loads): Step[] {
-  const steps: Step[] = [], run = plannedText('m', plan.runM);
+/**
+ * Run, station, run, station, in race order. A station that is not an exercise stays in the note of its
+ * run. `timed`: with the time of runs and machines. Routines from before 2 January 2027 went without it.
+ */
+export function routineSteps(plan: Plan, mapping: Mapping, loads: Loads, timed = false): Step[] {
+  const runS = timed ? runTime(plan) : null;
+  const steps: Step[] = [], run = plannedText('m', plan.runM) + inAbout(runS);
   for (const s of plan.stations) {
     const t = s.option && s.target ? mapping.stations[s.station] : null;
     const lost = t ? '' : s.option && s.target ? `Then station ${s.station}: ${stationText(s, loads)}. It is not an exercise in this routine, so do it from this note.` : `Station ${s.station}, ${STATION_NAME[s.station]}, has nothing to do with this gear.`;
-    if (mapping.run) steps.push({ name: `Run ${s.station}`, target: run, template: mapping.run, set: setFor(mapping.run, { unit: 'm', value: plan.runM, loadKg: null }, null), notes: [[`Run ${s.station} of 8: ${run}.`, lost].filter(Boolean).join(' ')] });
+    if (mapping.run) steps.push({ name: `Run ${s.station}`, target: run, template: mapping.run, set: setFor(mapping.run, { unit: 'm', value: plan.runM, loadKg: null }, runS), notes: [[`Run ${s.station} of 8: ${run}.`, lost].filter(Boolean).join(' ')] });
     if (!t || !s.option || !s.target) continue;
     if (!canHold(t, s.target.unit)) throw new TypeError(`"${t.title}" cannot store ${s.target.unit} for station ${s.station}`);
+    const about = timed ? stationTime(s, t) : null, text = stationText(s, loads) + inAbout(about);
     steps.push({
-      name: `${s.option.name}, station ${s.station}`, target: stationText(s, loads).slice(s.option.name.length + 2), template: t, set: setFor(t, { ...s.target, loadKg: loadFor(s, loads) }, null),
-      notes: [[mapping.run ? '' : `First run ${run}.`, `Station ${s.station} of 8: ${stationText(s, loads)}.`, s.option.basis === 'race' ? '' : `In place of ${STATION_NAME[s.station]}. Own target, not a conversion.`].filter(Boolean).join(' ')],
+      name: `${s.option.name}, station ${s.station}`, target: text.slice(s.option.name.length + 2), template: t, set: setFor(t, { ...s.target, loadKg: loadFor(s, loads) }, about),
+      notes: [[mapping.run ? '' : `First run ${run}.`, `Station ${s.station} of 8: ${text}.`, s.option.basis === 'race' ? '' : `In place of ${STATION_NAME[s.station]}. Own target, not a conversion.`].filter(Boolean).join(' ')],
     });
   }
   return steps;
 }
-function routineNotes(plan: Plan, mapping: Mapping, loads: Loads, gaps: readonly Gap[]): string {
-  const run = plannedText('m', plan.runM);
+function routineNotes(plan: Plan, mapping: Mapping, loads: Loads, gaps: readonly Gap[], timed: boolean): string {
+  const run = plannedText('m', plan.runM) + inAbout(timed ? runTime(plan) : null);
   return [
     // First, because Hevy folds the notes after two lines.
     ...(gaps.length ? [`INCOMPLETE. Not an exercise in this routine: ${gaps.map((g) => (g.station ? `${g.station}. ${g.name}` : g.name)).join('; ')}.`, ''] : []),
-    `Roxcost ${FORMAT_LABEL[plan.input.format]}${isPracticeFormat(plan.input.format) ? ' practice' : ''} simulation, ${DIVISION_LABEL[plan.input.division]}. A run and then a station, eight times, in this order. Targets are editable starting points.`, '',
+    `Roxcost ${FORMAT_LABEL[plan.input.format]}${isPracticeFormat(plan.input.format) ? ' practice' : ''} simulation, ${DIVISION_LABEL[plan.input.division]}. A run and then a station, eight times, in this order. Targets are editable starting points${timed ? ', and times are the estimate of your plan, not a goal' : ''}.`, '',
     ...plan.stations.map((s) => {
       if (!s.option || !s.target) return `${s.station}. Run ${run}, then ${STATION_NAME[s.station]}: no option with this gear`;
       const t = mapping.stations[s.station];
       const notes = [s.option.basis === 'race' ? '' : `in place of ${STATION_NAME[s.station]}`, s.target.basis === 'independent' ? 'own target, not a conversion' : '', !t ? 'not an exercise in this routine' : otherName(s.option, t) ? `logged under "${t.title}"` : ''].filter(Boolean);
-      return `${s.station}. Run ${run}, then ${stationText(s, loads)}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+      return `${s.station}. Run ${run}, then ${stationText(s, loads)}${inAbout(timed ? stationTime(s, t) : null)}${notes.length ? ` (${notes.join('; ')})` : ''}`;
     }),
   ].join('\n');
 }
-export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Loads = {}): RoutinePayload {
-  const steps = routineSteps(plan, mapping, loads), gaps = routineGaps(plan, mapping);
+export function buildRoutine(plan: Plan, mapping: Mapping, id: string, loads: Loads = {}, timed = false): RoutinePayload {
+  const steps = routineSteps(plan, mapping, loads, timed), gaps = routineGaps(plan, mapping);
   if (!steps.length) throw new TypeError('Nothing in this plan matches a Hevy exercise yet');
   steps.at(-1)!.notes.push(codeNote(id));
-  return { routine: { title: routineTitle(plan, gaps.length > 0), folder_id: null, notes: routineNotes(plan, mapping, loads, gaps),
+  return { routine: { title: routineTitle(plan, gaps.length > 0), folder_id: null, notes: routineNotes(plan, mapping, loads, gaps, timed),
     exercises: steps.map((s) => ({ exercise_template_id: s.template.id, superset_id: null, rest_seconds: 0, pinned_notes: s.notes.map((content) => ({ content })), sets: [s.set] })) } };
 }
 /**
  * What Hevy did not keep of a routine that it said it had created: exercises that are not there, in
  * their order, and targets that came back different. Both empty means that it has all of them.
  */
-export function verifyRoutine(plan: Plan, mapping: Mapping, loads: Loads, got: { exercises: readonly SavedExercise[] }): { sent: number; missing: string[]; changed: string[]; extra: number } {
-  const steps = routineSteps(plan, mapping, loads), missing: string[] = [], changed: string[] = [];
+export function verifyRoutine(plan: Plan, mapping: Mapping, loads: Loads, got: { exercises: readonly SavedExercise[] }, timed = false): { sent: number; missing: string[]; changed: string[]; extra: number } {
+  const steps = routineSteps(plan, mapping, loads, timed), missing: string[] = [], changed: string[] = [];
   let at = 0;
   for (const s of steps) {
     const g = got.exercises[at];
@@ -238,8 +257,9 @@ export function verifyRoutine(plan: Plan, mapping: Mapping, loads: Loads, got: {
  */
 const TITLED: Record<Format, string> = { F: 'Full', H: 'Half', Q: 'Quarter' };
 export const workoutContent = (p: WorkoutPayload, format: Format): string => `workout:${JSON.stringify({ workout: { ...p.workout, title: `No Sled ${TITLED[format]} Simulation` } })}`;
-export function routineContent(plan: Plan, mapping: Mapping, loads: Loads = {}): string {
-  const p = buildRoutine(plan, mapping, '0000000000', loads).routine, format = plan.input.format;
+/** With times, the exercises are others and so is the content: it is not taken for an older routine of the same plan. */
+export function routineContent(plan: Plan, mapping: Mapping, loads: Loads = {}, timed = false): string {
+  const p = buildRoutine(plan, mapping, '0000000000', loads, timed).routine, format = plan.input.format;
   const notes = ['Created by No Sled. Targets are editable starting points.', '', ...plan.stations.map((s) => (!s.option || !s.target ? `${s.station}. ${STATION_NAME[s.station]}: no option with this gear`
     : `${s.station}. ${s.option.name}: ${amount(s.target.unit, s.target.value)}${s.target.basis === 'independent' ? ' (own target, not a conversion)' : ''}${mapping.stations[s.station] ? '' : ' (not in the exercise list)'}`))].join('\n');
   return `routine:${JSON.stringify({ routine: { title: `No Sled ${TITLED[format]} #0000`, folder_id: p.folder_id, notes, exercises: p.exercises.map(({ pinned_notes: _, ...e }) => e) } })}`;

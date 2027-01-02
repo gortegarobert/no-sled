@@ -1,6 +1,7 @@
 // The screens of the product as HTML text. They only draw: what they say comes from src/core. The demo
 // of the home page is drawn with these same functions, so it cannot look better than the product.
 import { clock, otherName, type Template } from '../core/hevy.ts';
+import { madeFrom } from '../core/own.ts';
 import { RPE_VALUES } from '../core/marker.ts';
 import { missingData, type Analysis, type BlockResult, type Mismatch } from '../core/netblock.ts';
 import type { NextSession } from '../core/next.ts';
@@ -180,9 +181,10 @@ export function did(s: PlannedStation, f: Fields = {}, tookS: number | null = nu
 <label>RPE<select id="${o.code}-rpe" data-field="rpe" data-code="${o.code}">${opt('', 'Not set', !f.rpe)}${RPE_VALUES.map((v) => opt(String(v), String(v), f.rpe === String(v))).join('')}</select></label></div>${effort(o, s.loadKg, f, o.basis === 'race' ? s.race.loadNote : null)}</details>`;
 }
 /** Which Hevy exercise a station is logged under. Without the same one, nothing is chosen for the athlete. */
-export function pick(key: string, name: string, o: StationOption | null, chosen: Template | null, close: readonly Template[], rest: readonly Template[], kind: 'workout' | 'routine' = 'workout'): string {
+export function pick(key: string, name: string, o: StationOption | null, chosen: Template | null, close: readonly Template[], rest: readonly Template[], kind: 'workout' | 'routine' = 'workout', own: string | null = null): string {
   const group = (label: string, all: readonly Template[]) => (all.length ? `<optgroup label="${label}">${all.map((t) => opt(t.id, t.title, t.id === chosen?.id)).join('')}</optgroup>` : '');
-  const say = !chosen ? (kind === 'routine' ? 'It stays out of the routine, and only the notes have it.' : 'Goes in the description only. Nothing is logged under another exercise.')
+  const made = madeFrom(chosen) !== null;
+  const say = made ? 'It is added to your own exercises in Hevy once, and every routine uses the same one.' : !chosen ? (kind === 'routine' ? 'It stays out of the routine, and only the notes have it.' : 'Goes in the description only. Nothing is logged under another exercise.')
     : o && otherName(o, chosen) ? `Logged under “${chosen.title}”, and the ${kind === 'routine' ? 'notes say that it is' : 'description says that it was'} ${o.name}.` : '';
-  return `<label>${safe(name)}<select id="pick-${key}" data-pick="${key}">${opt('', kind === 'routine' ? 'Not in the routine' : 'Description only', !chosen)}${group('Closest names', close)}${group('Others that can store it', rest)}</select></label>${say && `<p class="small">${safe(say)}</p>`}`;
+  return `<label>${safe(name)}<select id="pick-${key}" data-pick="${key}" data-kind="${kind}">${own ? opt('new', `Add “${own}” to my exercises`, made) : ''}${opt('', kind === 'routine' ? 'Not in the routine' : 'Description only', !chosen)}${group('Closest names', close)}${group('Others that can store it', rest)}</select></label>${say && `<p class="small">${safe(say)}</p>`}`;
 }

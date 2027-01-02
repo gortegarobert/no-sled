@@ -1,10 +1,11 @@
 // The product: plan, race, result and history. What a session is, and what is kept, is in session.ts.
 // How it looks is in views.ts. Saving follows the same rules as /check: the server has the last word on
 // whether anything is written, and nothing is ever sent again without a check and a tap.
-import { RUN_TITLES, buildRoutine, buildWorkout, canHold, matchOption, matchTemplate, readWorkout, routineGaps, routineSteps, verifyRoutine, verifySaved, type Gap, type Mapping, type SavedExercise, type SavedWorkout, type Template } from '../core/hevy.ts';
+import { RUN_TITLES, buildRoutine, buildWorkout, canHold, matchOption, matchRoutine, matchTemplate, readWorkout, routineGaps, routineSteps, verifyRoutine, verifySaved, type Gap, type Mapping, type SavedExercise, type SavedWorkout, type Template } from '../core/hevy.ts';
 import { markerIds } from '../core/marker.ts';
 import { analyse } from '../core/netblock.ts';
 import { proposeNext } from '../core/next.ts';
+import { madeFrom, ownExercise, readsWell, toBeMade } from '../core/own.ts';
 import { RUN_MODES } from '../core/plan.ts';
 import { DIVISIONS, DIVISION_LABEL, FORMATS, FORMAT_LABEL, MINUTES, runDistanceM, type Division, type Format, type Minutes, type StationNo } from '../core/rules.ts';
 import { DEFINITE_REFUSALS, reduceSave, type SaveEvent, type SaveKind } from '../core/save.ts';
@@ -16,7 +17,7 @@ import { leave as leaveCheck, load as loadCheck, save as saveCheck } from './kee
 import { safe } from './parts.ts';
 import { again, canStart, claim, fresh, isLocked, isOurKey, leave, loadsOf, newId, paceOf, performed, planOf, read, recordOf, release, segmentName, stageOf, sweep, waits, write, type Draft, type Fields, type Pace } from './session.ts';
 import * as V from './views.ts';
-import { READING, WORDS, unsettled, unverified } from './words.ts';
+import { OWN_WORDS, READING, WORDS, unsettled, unverified } from './words.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,7 +61,7 @@ async function call(path: string, init?: RequestInit): Promise<any> {
   return got.body;
 }
 /** Everything that came from Hevy goes with the account. The session of this device stays. */
-function part() { visit.abort(); visit = new AbortController(); me = { connected: false }; catalogue = { s: 'no' }; past = { s: 'no' }; verified = []; ticked = null; }
+function part() { visit.abort(); visit = new AbortController(); me = { connected: false }; catalogue = { s: 'no' }; past = { s: 'no' }; verified = []; ticked = null; adding = { s: 'no' }; }
 /** What was said about the saves of an account. It goes with the saves. */
 function forgetAnswers() { delete answers.workout; delete answers.routine; for (const b of Object.values(readBack)) Object.assign(b, { text: '', ok: null }); }
 /**
@@ -173,17 +174,33 @@ const slim = (t: Template): Template => ({ id: t.id, title: t.title, type: t.typ
 const matchOf = (o: StationOption | null) => (o ? matchOption(o, all()) : matchTemplate(RUN_TITLES, 'm', all().filter((t) => t.type === 'distance_duration')));
 /** Only the same exercise by name is chosen alone. Anything else is the athlete's choice, or nothing. */
 const chosen = (key: string, o: StationOption | null): Template | null => { const p = draft.picks[key]; if (p !== undefined) return p; const m = matchOf(o).exact; return m && slim(m); };
-function mappingOf(options: readonly (StationOption | null)[]): Mapping {
-  return { run: chosen('run', null), stations: Object.fromEntries(options.map((o, i) => [i + 1, o && chosen(o.code, o)])) };
+/** Adding exercises to the athlete's own list, before a routine that needs them. `refused`: Hevy will not take any, so none is offered. */
+let adding: { s: 'no' } | { s: 'adding'; text: string } | { s: 'failed'; text: string; refused: boolean } = { s: 'no' };
+const canAdd = () => !(adding.s === 'failed' && adding.refused);
+/**
+ * In a routine the exercise has to say by itself what to do, so its unit counts too. With none like that
+ * in the list, the one that Roxcost would add, which is on screen before anything is confirmed.
+ */
+function forRoutine(key: string, o: StationOption | null): Template | null {
+  const p = draft.routinePicks[key];
+  if (p !== undefined && !madeFrom(p)) return p;
+  if (!o) { const m = matchOf(o).exact; return m && slim(m); }
+  const { exact, own } = matchRoutine(o, all());
+  return exact ? slim(exact) : own && canAdd() ? toBeMade(o.code, own) : null;
+}
+const choiceOf = (kind: SaveKind) => (kind === 'routine' ? forRoutine : chosen);
+function mappingOf(options: readonly (StationOption | null)[], kind: SaveKind): Mapping {
+  const choice = choiceOf(kind);
+  return { run: choice('run', null), stations: Object.fromEntries(options.map((o, i) => [i + 1, o && choice(o.code, o)])) };
 }
 function picks(options: readonly (StationOption | null)[], kind: SaveKind): { gaps: string; rest: string } {
   const one = (key: string, name: string, o: StationOption | null) => {
-    const m = matchOf(o), close = [...(m.exact ? [m.exact] : []), ...m.suggestions];
-    const rest = all().filter((t) => (o ? canHold(t, o.unit) : t.type === 'distance_duration') && !close.includes(t)).sort((a, b) => a.title.localeCompare(b.title));
-    return V.pick(key, name, o, chosen(key, o), close, rest, kind);
+    const own = kind === 'routine' && o ? matchRoutine(o, all()) : null, m = own ?? matchOf(o), close = [...(m.exact ? [m.exact] : []), ...m.suggestions];
+    const rest = all().filter((t) => (o ? canHold(t, o.unit) && (!own || readsWell(o, t)) : t.type === 'distance_duration') && !close.includes(t)).sort((a, b) => a.title.localeCompare(b.title));
+    return V.pick(key, name, o, choiceOf(kind)(key, o), close, rest, kind, own?.own && canAdd() ? own.own.title : null);
   };
   const items = [{ key: 'run', name: 'Runs', o: null as StationOption | null }, ...options.flatMap((o) => (o ? [{ key: o.code, name: `${o.station}. ${o.name}`, o }] : []))];
-  const draw = (x: typeof items) => x.map(({ key, name, o }) => one(key, name, o)).join(''), open = items.filter(({ key, o }) => !chosen(key, o));
+  const draw = (x: typeof items) => x.map(({ key, name, o }) => one(key, name, o)).join(''), open = items.filter(({ key, o }) => !choiceOf(kind)(key, o));
   // In a routine, what has no exercise is in sight. A workout has it in the description, done and timed.
   const inSight = kind === 'routine' ? open : [];
   return { gaps: draw(inSight), rest: `<details id="picks"><summary>Exercises in Hevy${kind === 'workout' && open.length ? `: ${open.length} only in the description` : ''}</summary>${draw(items.filter((x) => !inSight.includes(x)))}</details>` };
@@ -231,21 +248,24 @@ function routineBox(): string {
   if (!me.connected) return `${intro}<a class="button quiet" href="${CONNECT}">Connect with Hevy</a>`;
   if (!preparing) return `${intro}<button class="quiet" id="prepare" data-do="prepare">Prepare the routine</button>`;
   if (catalogue.s !== 'ready') return intro + waiting(catalogue, 'catalogue');
-  return intro + routineAsk();
+  if (adding.s === 'adding') return `${intro}<p role="status">${safe(adding.text)}</p>`;
+  return intro + (adding.s === 'failed' ? notice(adding.text, 'error') : '') + routineAsk();
 }
 const inWords = (gaps: readonly Gap[]) => gaps.map((g) => (g.station ? `station ${g.station}, ${g.name}` : g.name)).join('; ');
 /** Everything that will be created, and first of all what will not. */
 function routineAsk(): string {
-  const made = attempt(() => { const p = planOf(draft.setup), m = mappingOf(options()), loads = loadsOf(draft, p); return { gaps: routineGaps(p, m), steps: routineSteps(p, m, loads), routine: buildRoutine(p, m, '0000000000', loads).routine }; });
-  const { gaps: toChoose, rest } = picks(options(), 'routine'), gaps = routineGaps(planOf(draft.setup), mappingOf(options()));
+  const made = attempt(() => { const p = estimated(), m = mappingOf(options(), 'routine'), loads = loadsOf(draft, p); return { steps: routineSteps(p, m, loads, true), routine: buildRoutine(p, m, '0000000000', loads, true).routine }; });
+  const { gaps: toChoose, rest } = picks(options(), 'routine'), mapping = mappingOf(options(), 'routine'), gaps = routineGaps(planOf(draft.setup), mapping);
+  const fresh = Object.values(mapping.stations).filter((t): t is Template => madeFrom(t) !== null).map((t) => `“${t.title}”`);
   const none = gaps.filter((g) => g.why === 'no_option'), open = gaps.filter((g) => g.why === 'not_chosen');
-  const warning = (open.length ? `${notice(`Not in the routine yet: ${inWords(open)}. Hevy has no exercise with that exact name. Choose one, or save knowing that it is missing.`, 'warn')}${toChoose}` : '')
+  const warning = (open.length ? `${notice(`Not in the routine yet: ${inWords(open)}. Hevy has no exercise for it that can be read in the right unit. Choose one, or save knowing that it is missing.`, 'warn')}${toChoose}` : '')
     + (none.length ? notice(`Not in the routine: ${inWords(none)}. There is no exercise for it with your gear.`, 'warn') : '');
   if (!made.ok) return `${warning}${rest}${notice(made.why, 'warn')}`;
   const { steps, routine } = made.ok;
-  return `${warning}${rest}<h3>This is what will be created</h3><p class="small">“${safe(routine.title)}”. ${steps.length} exercises, in this order:</p>${V.list(steps.map((s) => [s.name, s.target]), false)}
+  const first = fresh.length ? `<p>${safe(`First, ${fresh.length === 1 ? 'an exercise is' : `${fresh.length} exercises are`} added to your own list in Hevy: ${fresh.join(', ')}. Only once: your next routines use the same. Free accounts can have 7 of their own.`)}</p>` : '';
+  return `${warning}${rest}<h3>This is what will be created</h3>${first}<p class="small">“${safe(routine.title)}”. ${steps.length} exercises, in this order:</p>${V.list(steps.map((s) => [s.name, s.target]), false)}
 <details id="routineNotes"><summary>The notes of the routine</summary><pre>${safe(routine.notes)}</pre></details>
-${tick('routine', gaps.length ? `Create it without ${inWords(gaps)}. I know that it is incomplete` : 'Create this new routine in my Hevy account')}<button class="quiet" id="saveRoutine" data-do="saveRoutine" disabled>${gaps.length ? 'Save incomplete routine' : 'Save new routine'}</button>`;
+${tick('routine', gaps.length ? `Create it without ${inWords(gaps)}. I know that it is incomplete` : `Create this new routine${fresh.length ? `, and ${fresh.length === 1 ? 'the exercise' : 'the exercises'} that it needs,` : ''} in my Hevy account`)}<button class="quiet" id="saveRoutine" data-do="saveRoutine" disabled>${gaps.length ? 'Save incomplete routine' : 'Save new routine'}</button>`;
 }
 const tick = (kind: SaveKind, text: string) => `<label class="check"><input type="checkbox" id="tick-${kind}" data-tick="${kind}">${text}</label>`;
 const waiting = (r: Reading<unknown>, what: 'catalogue' | 'past') => r.s === 'failed' ? `${notice(r.text, 'warn')}<button class="quiet" id="retry-${what}" data-do="read-${what}">Try again</button>`
@@ -274,7 +294,7 @@ const exampleBox = () => `<p>This is what a second session tells you, with made-
 function previewBox(): string {
   const r = record();
   if (!r.ok) return notice(r.why!, 'warn');
-  const made = attempt(() => buildWorkout(r.ok!, mappingOf(options())).workout);
+  const made = attempt(() => buildWorkout(r.ok!, mappingOf(options(), 'workout')).workout);
   return made.ok ? `<h3>This is what will be saved</h3><p class="small">“${safe(made.ok.title)}”, private. ${made.ok.exercises.length} exercises, and this description:</p><pre>${safe(made.ok.description)}</pre>` : notice(made.why, 'warn');
 }
 function resultScreen(): string {
@@ -435,7 +455,7 @@ const adopt = (kind: SaveKind, id: unknown) => { if (typeof id === 'string') upd
 /** An answer counts only while that save is the one on record here. */
 const current = (kind: SaveKind, id: string | undefined) => idOf((kept && read(disk)) || draft, kind) === id;
 const post = (kind: SaveKind, path: string, extra: object = {}) => {
-  const body = kind === 'workout' ? { performed: true, record: draft.workout!.record, mapping: draft.workout!.mapping } : { id: draft.routine!.id, plan: draft.routine!.plan, mapping: draft.routine!.mapping, loads: draft.routine!.loads };
+  const body = kind === 'workout' ? { performed: true, record: draft.workout!.record, mapping: draft.workout!.mapping } : { id: draft.routine!.id, plan: draft.routine!.plan, mapping: draft.routine!.mapping, loads: draft.routine!.loads, timed: draft.routine!.timed };
   return call(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, ...body, ...extra }) });
 };
 /** One save at a time in this browser, also across tabs. The server enforces it again. */
@@ -472,7 +492,7 @@ async function verifyR(hevyId: string) {
   try {
     const got = (await call(`/api/routines/${hevyId}`)) as { exercises: SavedExercise[] };
     if (!current('routine', r.id)) return;
-    const x = verifyRoutine(planOf(r.plan as Draft['setup']), r.mapping, r.loads, got);
+    const x = verifyRoutine(planOf(r.plan as Draft['setup']), r.mapping, r.loads, got, r.timed);
     const wrong = [x.missing.length ? `Hevy did not keep ${x.missing.join('; ')}.` : '', x.changed.length ? `Hevy changed the target of ${x.changed.join('; ')}.` : '', x.extra ? `It has ${x.extra} more than we sent.` : ''].filter(Boolean);
     Object.assign(back, wrong.length ? { text: `This routine is not what you confirmed. ${wrong.join(' ')} Correct it in Hevy, or delete it there and save it again.`, ok: false } : { text: `Read back from Hevy: all ${x.sent} exercises are there, in order.`, ok: true });
   } catch (e) { if (e instanceof Left) return; Object.assign(back, { text: `It is in Hevy, but it could not be read back, so we do not know if it has every exercise. ${(e as Error).message}`, ok: null }); }
@@ -497,21 +517,50 @@ const saveWorkout = () => alone(async () => {
   if (!holds('workout') || !me.connected || me.account !== draft.owner || catalogue.s !== 'ready') return;
   update(() => ({}));
   if (isLocked(draft) || stage() !== 'result') return render();
-  const r = attempt(() => { const record = recordOf(draft), mapping = mappingOf(options()); buildWorkout(record, mapping); return { record, mapping }; });
+  const r = attempt(() => { const record = recordOf(draft), mapping = mappingOf(options(), 'workout'); buildWorkout(record, mapping); return { record, mapping }; });
   if (!r.ok) return refresh();
   Object.assign(readBack.workout, { text: '', ok: null });
   update(() => ({ workout: { ...r.ok!, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'workout', id: r.ok!.record.id, at: Date.now() }) } }));
   await send('workout');
 });
+/**
+ * The exercises that the routine needs and the account does not have, one at a time. Their real ids take
+ * the place of the announced ones. The server looks for each one first, so a second try adds nothing twice.
+ */
+async function addExercises(mapping: Mapping): Promise<Mapping | null> {
+  const stations = { ...mapping.stations };
+  for (const [n, t] of Object.entries(stations)) {
+    const code = madeFrom(t);
+    if (!code) continue;
+    adding = { s: 'adding', text: `Adding “${ownExercise(code)!.title}” to your exercises…` }; render();
+    try {
+      const { template } = (await call('/api/exercises', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ns-csrf': me.csrf ?? '' }, body: JSON.stringify({ account: me.account, confirmed: true, code }) })) as { template: Template };
+      if (catalogue.s === 'ready' && !catalogue.data.some((x) => x.id === template.id)) catalogue.data.push(template);
+      stations[Number(n) as StationNo] = slim(template);
+    } catch (e) {
+      if (e instanceof Left) return null;
+      const why = e instanceof Fail ? e.code : 'server';
+      adding = { s: 'failed', refused: ['forbidden', 'exercise_limit'].includes(why), text: `${OWN_WORDS[why === 'unknown_outcome' ? 'pending' : why] ?? READING[why] ?? READING.server} The routine was not created.` };
+      if (GONE.includes(why)) { const { text } = adding; part(); say(text); void whoIs(); }
+      render(); return null;
+    }
+  }
+  adding = { s: 'no' };
+  return { ...mapping, stations };
+}
 const saveRoutine = () => alone(async () => {
   if (!holds('routine') || !me.connected || me.account !== draft.owner || catalogue.s !== 'ready') return;
   update(() => ({}));
   if (draft.routine && draft.routine.state.s !== 'rejected') return render();
-  const r = attempt(() => { const p = planOf(draft.setup), id = newId(), mapping = mappingOf(options()), loads = loadsOf(draft, p); buildRoutine(p, mapping, id, loads); return { id, mapping, loads, swaps: Object.fromEntries(p.stations.filter((s) => s.option).map((s) => [s.station, s.option!.code])) }; });
+  const r = attempt(() => { const p = estimated(), id = newId(), mapping = mappingOf(options(), 'routine'), loads = loadsOf(draft, p); buildRoutine(p, mapping, id, loads, true); return { input: p.input, id, mapping, loads, swaps: Object.fromEntries(p.stations.filter((s) => s.option).map((s) => [s.station, s.option!.code])) }; });
   if (!r.ok) return render();
   Object.assign(readBack.routine, { text: '', ok: null });
-  const { swaps, ...rest } = r.ok, { swaps: _, ...input } = draft.setup;
-  update(() => ({ routine: { ...rest, plan: { ...input, swaps }, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'routine', id: rest.id, at: Date.now() }) } }));
+  // What was confirmed is what goes, whatever is touched on the page in the meantime.
+  const { swaps, input, mapping: announced, ...rest } = r.ok, owner = draft.owner, mapping = await addExercises(announced);
+  if (!mapping || me.account !== owner) return;
+  update(() => ({}));
+  if (draft.routine && draft.routine.state.s !== 'rejected') return render();
+  update(() => ({ routine: { ...rest, mapping, timed: true, plan: { ...input, swaps }, state: reduceSave({ s: 'idle' }, { e: 'send', kind: 'routine', id: rest.id, at: Date.now() }) } }));
   await send('routine');
 });
 const asRoutine = (kind: SaveKind, text: string) => (kind === 'routine' ? text.replace(/\bworkout\b/g, 'routine') : text);
@@ -559,7 +608,7 @@ const DO: Record<string, (b: HTMLElement) => unknown> = {
   undo: () => { if (!isLocked(draft)) tap((l) => undo(l, Date.now())); },
   end: () => { ending = true; render(); }, keep: () => { ending = false; render(); }, endYes: () => tap((l) => stop(l, Date.now())),
   format: (b) => setup({ format: b.dataset.to as Format }), minutes: (b) => setup({ minutes: Number(b.dataset.to) as Minutes }),
-  prepare: () => { preparing = true; render(); void readCatalogue(); },
+  prepare: () => { preparing = true; adding = { s: 'no' }; render(); void readCatalogue(); },
   'read-catalogue': () => readCatalogue(), 'read-past': () => readPast(), reread: () => { past = { s: 'no' }; return readPast(); },
   saveWorkout, saveRoutine, readBack: (b) => { const k = b.dataset.kind as SaveKind; return done(k, (draft[k]!.state as { hevyId: string }).hevyId); },
   who: () => { coming = 'asking'; render(); return whoIs(); },
@@ -598,7 +647,11 @@ app.addEventListener('change', (e) => {
   if (tick) return setTick(tick as SaveKind, t.checked);
   if (swap) return setup({ swaps: { ...draft.setup.swaps, [Number(swap) as StationNo]: t.value } });
   if (gear) return setup({ gear: t.checked ? [...draft.setup.gear, gear as Gear] : draft.setup.gear.filter((g) => g !== gear) });
-  if (pick) { const x = all().find((y) => y.id === t.value); update((d) => ({ picks: { ...d.picks, [pick]: x ? slim(x) : null } })); return render(); }
+  if (pick) {
+    const x = all().find((y) => y.id === t.value), own = ownExercise(pick), now = t.value === 'new' && own ? toBeMade(pick, own) : x ? slim(x) : null;
+    const where = t.dataset.kind === 'routine' ? 'routinePicks' : 'picks';
+    update((d) => ({ [where]: { ...d[where], [pick]: now } })); return render();
+  }
   if (t.id === 'split') return fillSplit();
   if (t.id === 'division') return setup({ division: t.value as Division });
   if (t.id === 'runMode') return setup({ runMode: t.value as Draft['setup']['runMode'] });

@@ -12,10 +12,10 @@ import { parseLog, readClock, toSplits, type RaceLog } from '../core/timer.ts';
 export interface Setup { division: Division; format: Format; minutes: Minutes; runMode: RunMode; gear: Gear[]; swaps: Partial<Record<StationNo, string>> }
 /** What the athlete typed about an exercise, as it was typed. Absent means the value of the plan. */
 export interface Fields { value?: string; load?: string; level?: string; machine?: string; rpe?: string }
-/** Run pace per km as it was typed. Blank means the one we assume. Only the estimate uses it. */
+/** Run pace per km as it was typed. Blank means the one we assume. The estimate uses it, and the times of a routine. */
 export interface Pace { min: string; sec: string }
 export interface WorkoutSave { state: SaveState; record: SessionRecord; mapping: Mapping }
-export interface RoutineSave { state: SaveState; id: string; plan: PlanInput & { swaps: Setup['swaps'] }; mapping: Mapping; loads: Partial<Record<StationNo, number | null>> }
+export interface RoutineSave { state: SaveState; id: string; plan: PlanInput & { swaps: Setup['swaps'] }; mapping: Mapping; loads: Partial<Record<StationNo, number | null>>; /** With the time of runs and machines. Absent in the ones from before. */ timed?: true }
 export interface Draft {
   v: 1;
   /** When it last changed, in milliseconds. */
@@ -23,7 +23,7 @@ export interface Draft {
   /** The Hevy account it belongs to, as a tag. null until one is connected. */
   owner: string | null;
   setup: Setup;
-  /** Apart from the setup, because it is never sent: no saved routine or workout depends on it. */
+  /** Apart from the setup, because no workout depends on it. The times of a routine do. */
   pace: Pace;
   /** By code of exercise, so that a swap never carries the load of another exercise. */
   fields: Record<string, Fields>;
@@ -31,6 +31,8 @@ export interface Draft {
   edits: Record<number, number>;
   /** Hevy exercises the athlete picked, by code of exercise and "run". null: description only. */
   picks: Record<string, Template | null>;
+  /** The same for a routine. Apart, because there the exercise has to be read before doing it. */
+  routinePicks: Record<string, Template | null>;
   workout: WorkoutSave | null;
   routine: RoutineSave | null;
 }
@@ -39,11 +41,11 @@ export interface Draft {
 const USUAL: Gear[] = ['skierg', 'rowerg', 'wallball', 'space', 'treadmill', 'kettlebells', 'dumbbells', 'cable'];
 export const fresh = (setup?: Setup, fields: Draft['fields'] = {}): Draft => ({
   v: 1, at: 0, owner: null, setup: setup ?? { division: 'WO', format: 'H', minutes: 60, runMode: 'treadmill', gear: USUAL, swaps: {} },
-  pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, workout: null, routine: null,
+  pace: { min: '', sec: '' }, fields, log: null, edits: {}, picks: {}, routinePicks: {}, workout: null, routine: null,
 });
 /** The same plan again. What was done, its times and its saves stay with the session before. */
 export const again = (d: Draft): Draft => ({
-  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, pace: d.pace, picks: d.picks, routine: waits(d.routine?.state) ? d.routine : null,
+  ...fresh(d.setup, Object.fromEntries(Object.entries(d.fields).map(([code, { value: _, rpe: __, ...rest }]) => [code, rest]))), owner: d.owner, pace: d.pace, picks: d.picks, routinePicks: d.routinePicks, routine: waits(d.routine?.state) ? d.routine : null,
 });
 
 export const waits = (s: SaveState | undefined) => s?.s === 'sending' || s?.s === 'pending';
@@ -181,12 +183,12 @@ export function claim(s: Storage, d: Draft, account: string, now: number): Draft
  */
 export function release(s: Storage, d: Draft, now: number): Draft {
   if (d.owner) try { putAside(s, { ...d, log: null }, now); } catch { return d; }
-  return d.owner ? { ...d, owner: null, picks: {}, routine: null } : d;
+  return d.owner ? { ...d, owner: null, picks: {}, routinePicks: {}, routine: null } : d;
 }
 /** After Disconnect: nothing of a session that is already in Hevy, and all of one that is not. What waits for an answer waits for its account. */
 export function leave(s: Storage, d: Draft, now: number): Draft {
   const { routine } = release(s, d, now), still = waits(routine?.state) ? routine : null;
-  return trained(d) ? { ...d, picks: {}, routine: still } : { ...fresh(), ...(still ? { owner: d.owner, routine: still } : {}) };
+  return trained(d) ? { ...d, picks: {}, routinePicks: {}, routine: still } : { ...fresh(), ...(still ? { owner: d.owner, routine: still } : {}) };
 }
 /** The same two rules when it happens on another page of ours. */
 export function leftElsewhere(s: Storage, account: string, now: number): void { const d = read(s); if (d?.owner === account) write(s, { ...leave(s, d, now), at: now }); }

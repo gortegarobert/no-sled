@@ -11,7 +11,8 @@
 // It holds no exercises, loads or times of the workout and no Hevy user id. It does hold data about
 // saves: what each field says is in docs/SECURITY.md.
 
-export type Kind = 'workout' | 'routine';
+/** An exercise has the code of ours as its id, so an account has one row for each, whatever the tab. */
+export type Kind = 'workout' | 'routine' | 'exercise';
 /**
  * sending: claimed, the request is on its way.
  * unknown: it was sent and nobody knows how it ended.

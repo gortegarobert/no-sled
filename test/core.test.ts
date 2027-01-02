@@ -2,9 +2,10 @@
 // findings, with the steps of the report and in a real browser, are in scripts/core-flows.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRoutine, buildWorkout, matchOption, matchTemplate, RUN_TITLES, readWorkout, routineGaps, verifyRoutine, type Mapping, type SavedExercise } from '../src/core/hevy.ts';
+import { buildRoutine, buildWorkout, matchOption, matchRoutine, matchTemplate, routineContent, RUN_TITLES, readWorkout, routineGaps, verifyRoutine, type Mapping, type SavedExercise } from '../src/core/hevy.ts';
 import { analyse } from '../src/core/netblock.ts';
 import { proposeNext } from '../src/core/next.ts';
+import { OWN_CODES, ownExercise, toBeMade } from '../src/core/own.ts';
 import { buildPlan, type Plan } from '../src/core/plan.ts';
 import { DIVISIONS, FORMATS, STATIONS } from '../src/core/rules.ts';
 import { routineEvidence, type SavedRoutine } from '../src/core/reconcile.ts';
@@ -145,4 +146,70 @@ test('core judge: Run 1 and the eight blocks add up to the whole session, and th
   const a = compared(), t = flat(V.blocks(a, AFTER)); assert.deepEqual([a.run1Delta, a.blocks.reduce((x, b) => x + b.delta!.net, 0), a.sessionDelta], [-1, -10, -11]);
   assert.match(t, /Whole session: 11s faster , in active time\. You improved overall, but the sled push cost you 7 seconds in its block\./); assert.match(t, /Run 1, before the first block 1s faster The eight blocks together 10s faster Whole session 11s faster/);
   assert.doesNotMatch(flat(V.blocks(analyse({ ...BEFORE, startedAt: AFTER.startedAt + 1, id: 'cccccccccc' }, [AFTER]), BEFORE)), /You improved/, 'a slower session did not improve');
+});
+
+// ---------------------------------------------------------------- the target inside each exercise
+const TYPES = ['weight_reps', 'reps_only', 'bodyweight_reps', 'bodyweight_assisted_reps', 'duration', 'weight_duration', 'distance_duration', 'short_distance_weight'];
+const EQUIPMENT = ['none', 'barbell', 'dumbbell', 'kettlebell', 'machine', 'plate', 'resistance_band', 'suspension', 'other'];
+const MUSCLES = ['abdominals', 'shoulders', 'biceps', 'triceps', 'forearms', 'quadriceps', 'hamstrings', 'calves', 'glutes', 'abductors', 'adductors', 'lats', 'upper_back', 'traps', 'lower_back', 'chest', 'cardio', 'neck', 'full_body', 'other'];
+/** What a routine would use with the real list: the one of Hevy, or the one that would be added. */
+const readable = (p: Plan): Mapping => ({ run: matchTemplate(RUN_TITLES, 'm', REAL).exact, stations: Object.fromEntries(p.stations.map((s) => { const m = s.option && matchRoutine(s.option, REAL); return [s.station, m && (m.exact ?? (m.own && toBeMade(s.option!.code, m.own)))]; })) });
+test('core own: with the real list, the 31 segments of exercise have one that shows the target in its own unit', () => {
+  for (const o of OPTIONS) {
+    const m = matchRoutine(o, REAL), type = m.exact?.type ?? m.own?.exercise_type; assert.ok(type, `${o.code} has no exercise`);
+    const short = o.unit === 'm' && !['ski', 'row'].includes(o.code); if (short) assert.equal(type, 'short_distance_weight', `${o.code} would be read in kilometres`);
+  }
+  for (const code of OWN_CODES) { const x = ownExercise(code)!; assert.ok(OPTIONS.some((o) => o.code === code)); assert.ok(TYPES.includes(x.exercise_type) && EQUIPMENT.includes(x.equipment_category) && [x.muscle_group, ...x.other_muscles].every((g) => MUSCLES.includes(g)), code); }
+  assert.equal(new Set(OWN_CODES.map((c) => ownExercise(c)!.title)).size, OWN_CODES.length); assert.equal(ownExercise('constructor'), null);
+});
+test('core own: one of the athlete is used only with the same name and type, and Hevy\'s own goes first', () => {
+  const o = (code: string) => OPTIONS.find((x) => x.code === code)!, mine = (title: string, type: string) => ({ id: 'mine', title, type, isCustom: true });
+  assert.equal(matchRoutine(o('tsp'), [...REAL, mine('treadmill sled push ', 'short_distance_weight')]).exact!.id, 'mine'); assert.equal(matchRoutine(o('tsp'), [...REAL, mine('Treadmill Sled Push', 'weight_reps')]).exact, null);
+  assert.equal(matchRoutine(o('tsp'), [{ ...mine('Treadmill Sled Push', 'short_distance_weight'), isCustom: false }]).exact, null); assert.equal(matchRoutine(o('kbr'), [...REAL, mine('Kettlebell Row', 'weight_reps'), { id: 'hevy', title: 'Kettlebell Row', type: 'weight_reps' }]).exact!.id, 'hevy');
+});
+test('core own: runs and machines carry distance and time, at the pace of the plan, and nothing else carries a time', () => {
+  for (const [format, pace, run, erg] of [['F', undefined, 330, 300], ['H', 285, 143, 150], ['Q', 300, 75, 75]] as const) {
+    const p = buildPlan({ division: 'MO', format, minutes: 90, gear: NO_SLED, runMode: 'treadmill', ...(pace ? { paceSPerKm: pace } : {}) }), m = readable(p), made = buildRoutine(p, m, 'aaaaaaaaaa', {}, true).routine;
+    assert.deepEqual(routineGaps(p, m), []); assert.equal(made.exercises.length, 16);
+    made.exercises.forEach((e, i) => assert.equal(e.sets[0]!.duration_seconds, i % 2 === 0 ? run : [1, 9].includes(i) ? erg : null, `${format} exercise ${i}`));
+    assert.deepEqual([made.exercises[3]!.sets[0]!.distance_meters, made.exercises[7]!.sets[0]!.distance_meters], [{ F: 50, H: 25, Q: 12 }[format], { F: 80, H: 40, Q: 20 }[format]]);
+  }
+});
+test('core own: a routine from before has no times and keeps its fingerprint, and the time is checked when it is read back', () => {
+  const p = buildPlan({ division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill' }), before = buildRoutine(p, MAPPING, 'aaaaaaaaaa').routine.exercises, now = buildRoutine(p, MAPPING, 'aaaaaaaaaa', {}, true).routine.exercises;
+  assert.ok(before.every((e) => e.sets[0]!.duration_seconds === null)); assert.notEqual(routineContent(p, MAPPING), routineContent(p, MAPPING, {}, true));
+  assert.deepEqual(verifyRoutine(p, MAPPING, {}, { exercises: now as unknown as SavedExercise[] }, true).changed, []); assert.equal(verifyRoutine(p, MAPPING, {}, { exercises: before as unknown as SavedExercise[] }, true).changed.length, 11);
+});
+
+// ---------------------------------------------------------------- exercises of the athlete's own
+const add = (b: Browser, s: any, code = 'tsp', more: object = {}) => b.post('/api/exercises', s, { account: s.account, confirmed: true, code, ...more });
+test('core own: five requests at once add one exercise, and every later one gets the same', async () => {
+  const b = new Browser(), s = await b.connect(), all = await Promise.all([1, 2, 3, 4, 5].map(() => add(b, s)));
+  assert.equal(b.mock.added().length, 1); assert.ok(all.every((r) => [200, 201].includes(r.res.status) || r.body.error === 'pending'));
+  const again = await add(b, s); assert.deepEqual([again.res.status, again.body.template?.id, b.mock.added().length], [200, 'own-1', 1]);
+  assert.deepEqual(b.mock.added()[0], { title: 'Treadmill Sled Push', exercise_type: 'short_distance_weight', equipment_category: 'machine', muscle_group: 'quadriceps', other_muscles: ['glutes', 'calves'] });
+});
+test('core own: a lost answer is looked up, and only two minutes later can it be tried again', async () => {
+  const b = new Browser(), s = await b.connect(); b.mock.fault = 'drop_after'; assert.equal((await add(b, s)).body.error, 'unknown_outcome'); b.mock.fault = null;
+  const [x] = b.mock.own.splice(0); let r = await add(b, s); assert.deepEqual([r.res.status, r.body.error], [409, 'pending']); assert.ok(r.body.waitS > 0 && r.body.waitS <= 120);
+  b.mock.own.push(x); r = await add(b, s); assert.deepEqual([r.res.status, r.body.template.id, b.mock.added().length], [200, x.id, 1]);
+  b.mock.own = []; b.time += 119_000; assert.equal((await add(b, s)).body.error, 'pending'); b.time += 2_000; assert.equal((await add(b, s)).res.status, 201); assert.deepEqual([b.mock.own.length, b.mock.added().length], [1, 2]);
+  b.mock.own = []; b.time += 121_000; assert.equal((await add(b, s)).res.status, 201, 'one that the athlete deleted in Hevy'); assert.equal(b.mock.added().length, 3);
+});
+test('core own: without the whole list nothing is added, and a refusal says which one it was', async () => {
+  const b = new Browser(), s = await b.connect();
+  for (const bad of [{}, { page: 1, page_count: 1 }, { page: 2, page_count: 2, exercise_templates: [] }, { page: 1, page_count: 2, exercise_templates: [] }, { page: 1, page_count: 1, exercise_templates: [{ id: 'x' }] }, { page: 1, page_count: 999, exercise_templates: [] }]) { b.mock.read = (c) => (c.path === '/v1/exercise_templates' ? bad : undefined); assert.equal((await add(b, s)).body.error, 'unreadable'); }
+  // An empty page in the middle, with the rest in order.
+  b.mock.read = (c, x) => (c.path === '/v1/exercise_templates' ? { page: c.page, page_count: 2, exercise_templates: c.page === 1 ? [] : x.exercise_templates } : undefined); assert.equal((await add(b, s)).body.error, 'unreadable');
+  b.mock.read = null; assert.equal(b.mock.added().length, 0);
+  b.mock.canAddExercises = false; assert.deepEqual([(await add(b, s)).body.error], ['forbidden']); b.mock.canAddExercises = true; b.mock.exerciseLimit = 0; assert.equal((await add(b, s)).body.error, 'exercise_limit'); b.mock.exerciseLimit = 7;
+  assert.equal((await add(b, s)).res.status, 201, 'a refusal proves that nothing was added');
+});
+test('core own: only a code of ours, confirmed, from our page and for the same account', async () => {
+  const b = new Browser(), s = await b.connect();
+  for (const [code, more] of [['gsq', {}], ['toString', {}], ['tsp', { confirmed: false }], ['tsp', { title: 'x' }]] as const) assert.equal((await add(b, s, code, more)).res.status, 422);
+  assert.equal((await add(b, s, 'tsp', { account: 'other' })).res.status, 409); assert.equal((await add(b, { ...s, csrf: 'x' })).res.status, 403); b.ledger.down = true; assert.equal((await add(b, s)).res.status, 503); assert.equal(b.mock.added().length, 0);
+  // The name that stands for one not created yet is not an id, so it never gets to Hevy.
+  b.ledger.down = false; const p = { division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill' }, op = { account: s.account, confirmed: true, id: 'routinea01', plan: p, mapping: { ...MAPPING, stations: { ...MAPPING.stations, 2: toBeMade('tsp', ownExercise('tsp')!) } }, timed: true };
+  assert.equal((await b.post('/api/routines', s, op)).res.status, 422); assert.equal((await b.post('/api/routines', s, { ...op, timed: 'yes', mapping: MAPPING })).res.status, 422); assert.equal((await b.post('/api/routines', s, { ...op, mapping: MAPPING })).res.status, 201); assert.equal(b.mock.routines[0].exercises[0].sets[0].duration_seconds, 330);
 });

@@ -116,6 +116,14 @@ const steps = [
     assert.equal((await look(s, r)).state, 'saved');
     assert.equal(b.mock.posts().length, 2);
   }],
+  ['five requests at once add one exercise of the athlete, and it stays one', async () => {
+    const s = await connect(), add = () => b.post('/api/exercises', s, { account: s.account, confirmed: true, code: 'tsp' });
+    b.mock.latency = 150;
+    const all = await Promise.all([1, 2, 3, 4, 5].map(add));
+    b.mock.latency = 0;
+    assert.ok(all.some((r) => r.res.status === 201));
+    assert.deepEqual([(await add()).body.template.id, b.mock.own.length, b.mock.added().length], ['own-1', 1, 1]);
+  }],
   ['another account has its own register', async () => {
     b.jar.clear(); b.mock.used.clear();
     const s = await b.connect('code-b');

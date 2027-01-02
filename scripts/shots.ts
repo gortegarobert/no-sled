@@ -56,11 +56,11 @@ const t = await open(sharp, width), u = t.page;
 await u.emulateMedia({ reducedMotion: 'reduce' });
 /** Only the routine, in one piece. */
 const routine = async (name: string) => { await u.setViewportSize({ width, height: await u.evaluate(() => document.documentElement.scrollHeight) }); await u.locator('#routine').screenshot({ path: `${folder}/${name}.png` }); await u.setViewportSize({ width, height: 844 }); };
-await planned(t); await u.check('#format-F'); await u.check('#minutes-90'); await signIn(t, 'code-a', '#routine a'); await u.click('#prepare'); await see(u, 'This is what will be created');
+await planned(t); await u.check('#format-F'); await u.check('#minutes-90'); await signIn(t, 'code-a', '#routine a'); await u.click('#prepare'); await see(u, 'This is what will be created'); await u.locator('#picks summary').click(); await u.selectOption('#pick-tsp', '');
 await top(u, '#routine'); await u.screenshot({ path: `${folder}/24-routine-station-missing.png` }); await routine('24a-routine-station-missing-whole');
-await u.selectOption('#pick-tsp', 'MOCK-SLED'); await u.locator('#routineNotes summary').click(); await routine('25-routine-complete-before-saving');
+await u.selectOption('#pick-tsp', 'new'); await u.locator('#routineNotes summary').click(); await routine('25-routine-complete-before-saving');
 await u.check('#tick-routine'); await u.click('#saveRoutine'); await see(u, 'exercises are there, in order'); await routine('26-routine-read-back');
 await u.click('#closeRoutine'); await u.click('#prepare'); await u.check('#tick-routine');
-t.site.mock.read = (c, x) => (/^\/v1\/routines\/./.test(c.path) ? { routine: { ...x.routine, exercises: x.routine.exercises.filter((e: any) => !['MOCK-SKI', 'MOCK-BBJ', 'MOCK-ROW'].includes(e.exercise_template_id)) } } : undefined);
+t.site.mock.read = (c, x) => (/^\/v1\/routines\/./.test(c.path) ? { routine: { ...x.routine, exercises: x.routine.exercises.filter((e: any) => !['MOCK-SKI', 'own-1', 'MOCK-ROW'].includes(e.exercise_template_id)) } } : undefined);
 await u.click('#saveRoutine'); await see(u, 'Hevy did not keep'); await routine('27-routine-hevy-did-not-keep');
 await t.close(); await browser.close();

@@ -13,12 +13,12 @@ These are product decisions, not sports science.
 - **Treadmill sled mode** replaces the push only. Its level is stored as a level, never as a weight.
 - **Alternatives** are offered only when they make the whole plan ready. Less volume or more time does not fix a station that has no option.
 - **No safe option** is a valid answer. With no equipment at all, the pull and the carry stay open.
-- **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. The athlete can give another pace, from 2:00 to 15:00 per km. It changes the estimate, whether it fits and the ways out, and nothing else of the plan. It is not sent to Hevy or to our server, and it never changes the athlete's goal.
+- **Time estimate:** 5:30/km, 20 s per transition and a fixed figure per station. The athlete can give another pace, from 2:00 to 15:00 per km. It changes the estimate, whether it fits and the ways out, and nothing else of the plan. In a routine it is the time that each run asks for. It never changes the athlete's goal.
 - **Double tap:** two taps within 0.8 s count as one, whatever the first one did: start, next, resume or undo.
 - **Nothing takes zero seconds.** A segment of less than a second cannot be completed, and a time cannot be corrected to zero.
 - **Work by time** is the time that the station took, not its target. If part of it was a rest, the athlete can type fewer seconds, never more.
 - **A load that was cleared** stays empty. The one of the plan does not come back.
-- **A routine** alternates a run and its station. Each exercise has a note with its target and what it replaces. A station without an exercise is named before saving, and then the title and the notes say that the routine is incomplete.
+- **A routine** alternates a run and its station. Each exercise has its target in its own columns: distance and time for runs, SkiErg and RowErg (the pace and the estimate of the plan), metres for short distances, and repetitions. A note says the same and what it replaces. An exercise that Hevy does not have, or that it would show in kilometres, is added to the athlete's own list, once (`src/core/own.ts`). A station without an exercise is named before saving, and then the title and the notes say that the routine is incomplete.
 - **Practice rounds:** three.
 - **A station without an option** is not work. In the race it has one tap to go on, its time is added to the pauses, and the session is partial.
 - **A time corrected by hand** says so in the result, in Hevy and in every comparison that uses it.

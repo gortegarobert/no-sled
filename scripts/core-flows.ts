@@ -71,7 +71,7 @@ export const CORE: Flow[] = [
     await see(p, 'Plan your session', 'h1'); assert.doesNotMatch(await p.locator('body').innerText(), /demo_a|40:38/);
   } },
   { name: 'core A2.3 with the workout saved and a routine without an answer, only the routine waits, unseen, for its account', async run(w) {
-    await planned(w); const p = w.page; await prepared(w); await p.check('#tick-routine'); w.site.mock.fault = 'drop_after'; await p.click('#saveRoutine'); await see(p, 'Your routine may already be there'); w.site.mock.fault = null;
+    await planned(w); const p = w.page; w.site.mock.hasOwn(); await prepared(w); await p.check('#tick-routine'); w.site.mock.fault = 'drop_after'; await p.click('#saveRoutine'); await see(p, 'Your routine may already be there'); w.site.mock.fault = null;
     await short(w, [150, 12, 100, 12, 150]); await saves(w); await logout(p);
     await see(p, 'Plan your session', 'h1'); await see(p, 'A routine was not verified', '#notice'); assert.doesNotMatch(await p.locator('body').innerText(), /7:04|not in Hevy yet|may already be there/);
     await signIn(w, 'code-b', '#routine a'); assert.equal(await p.locator('#check-routine').count(), 0, 'the routine of another account'); await logout(p);
@@ -142,24 +142,43 @@ export const CORE: Flow[] = [
   } },
 
   { name: 'core routine: eight stations between eight runs, nothing repeated, a title that can be read, and read back', async run(w) {
-    await planned(w); const p = w.page; await p.check('#format-F'); await p.selectOption('#swap-2', 'gsq'); await signIn(w, 'code-a', '#routine a'); await p.click('#prepare'); await p.selectOption('#pick-gsq', 'MOCK-WB');
+    await planned(w); const p = w.page; await p.check('#format-F'); await p.selectOption('#swap-2', 'gsq'); await signIn(w, 'code-a', '#routine a'); await p.click('#prepare'); await p.locator('#pick-gsq').waitFor(); await p.selectOption('#pick-gsq', 'MOCK-WB');
     await see(p, '16 exercises, in this order', '#routine'); await clean(p, 'the routine before it is created'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
     const r = w.site.mock.routines[0]; assert.equal(r.title, 'No Sled Full · Men Open'); assert.deepEqual(r.exercises.map((e: any) => e.exercise_template_id === 'MOCK-RUN'), Array.from({ length: 16 }, (_, i) => i % 2 === 0));
-    assert.match(r.notes, /2\. Run 1,000 m, then Goblet Squat, 60 reps.*in place of Sled Push.*logged under "Wall Ball"/); assert.doesNotMatch(r.notes, /INCOMPLETE/);
+    assert.match(r.notes, /2\. Run 1,000 m in about 5:30, then Goblet Squat, 60 reps.*in place of Sled Push.*logged under "Wall Ball"/); assert.doesNotMatch(r.notes, /INCOMPLETE/);
   } },
   { name: 'core routine: a station without its exercise is said before saving, and it can be chosen or left out knowing it', async run(w) {
-    await planned(w); const p = w.page; await prepared(w);
+    await planned(w); const p = w.page; await prepared(w); await p.locator('#picks summary').click(); await p.selectOption('#pick-tsp', '');
     await see(p, 'Not in the routine yet: station 2, Treadmill Sled Push', '#routine'); assert.ok(await p.locator('#pick-tsp').isVisible(), 'the choice is hidden'); await see(p, 'Create it without station 2, Treadmill Sled Push', '#routine'); await see(p, 'Save incomplete routine', '#saveRoutine'); await clean(p, 'a routine with a station missing');
     await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'incomplete, as you chose. It does not have station 2, Treadmill Sled Push'); await see(p, 'all 15 exercises are there');
     const r = w.site.mock.routines[0]; assert.match(r.title, /· incomplete$/); assert.match(r.notes, /INCOMPLETE.*2\. Treadmill Sled Push/); assert.match(r.exercises[2].pinned_notes[0].content, /Then station 2: Treadmill Sled Push, 25 m/);
-    await p.click('#closeRoutine'); await p.click('#prepare'); await p.selectOption('#pick-tsp', 'MOCK-SLED'); await see(p, '16 exercises, in this order', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /Not in the routine|incomplete/i); await see(p, 'Save new routine', '#saveRoutine');
+    await p.click('#closeRoutine'); await p.click('#prepare'); await p.selectOption('#pick-tsp', 'MOCK-SLED'); await see(p, '16 exercises, in this order', '#routine'); assert.doesNotMatch(await text(p, '#routine'), /Not in the routine yet|incomplete/i); await see(p, 'Save new routine', '#saveRoutine');
+  } },
+  { name: 'core own: every block is read in its own exercise, and the two that Hevy lacks are added once', async run(w) {
+    await planned(w); const p = w.page; await p.check('#format-F'); await prepared(w);
+    await see(p, 'First, 2 exercises are added to your own list in Hevy: “Treadmill Sled Push”, “Burpee Broad Jumps (metres)”', '#routine'); await see(p, /Run 1\s*1,000 m in about 5:30/, '#routine'); await see(p, /SkiErg, station 1\s*1,000 m in about 5:00/, '#routine'); await see(p, /Burpee Broad Jumps, station 4\s*80 m\s*Run 5/, '#routine'); await clean(p, 'a routine with exercises to add');
+    assert.equal(w.site.mock.added().length, 0, 'added before it was confirmed'); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order');
+    const e = w.site.mock.routines[0].exercises, set = (i: number) => { const s = e[i].sets[0]; return [s.distance_meters, s.duration_seconds, s.reps]; };
+    assert.deepEqual([set(0), set(1), set(3), set(7), set(9)], [[1000, 330, null], [1000, 300, null], [50, null, null], [80, null, null], [1000, 300, null]]); assert.deepEqual([e[3].exercise_template_id, e[7].exercise_template_id], ['own-1', 'own-2']); assert.match(e[7].pinned_notes[0].content, /Burpee Broad Jumps, 80 m/);
+    for (const reload of [false, true]) { if (reload) await p.reload(); await p.click('#closeRoutine'); await p.click('#prepare'); await see(p, 'This is what will be created'); assert.doesNotMatch(await text(p, '#routine'), /are added to your own list/); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order'); }
+    assert.deepEqual([w.site.mock.own.length, w.site.mock.added().length, w.site.mock.routines.length], [2, 2, 3]);
+  } },
+  ...([['permission', 'accept the permission for exercises'], ['limit', 'Free accounts can have 7']] as const).map(([why, words]): Flow => ({ name: `core own: if Hevy refuses to add one (${why}), nothing is created, it says why, and the routine can go without it`, async run(w) {
+    await planned(w); const p = w.page, m = w.site.mock; if (why === 'permission') m.canAddExercises = false; else m.exerciseLimit = 0;
+    await prepared(w); await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, words, '#routine'); await see(p, 'The routine was not created', '#routine'); assert.deepEqual([m.routines.length, m.own.length, m.added().length], [0, 0, 1]);
+    assert.equal(await p.isChecked('#tick-routine'), false, 'the tick was for another content'); await see(p, 'Not in the routine yet: station 2, Treadmill Sled Push; station 4, Burpee Broad Jumps', '#routine'); assert.equal(await p.locator('#pick-bbj option', { hasText: 'Burpee' }).count(), 0, 'one in kilometres is offered'); await clean(p, 'an exercise that was refused');
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'incomplete, as you chose'); assert.deepEqual([m.routines[0].exercises.length, m.added().length], [14, 1]);
+  } })),
+  { name: 'core own: an answer that is lost does not add it twice', async run(w) {
+    await planned(w); const p = w.page, m = w.site.mock; await prepared(w); await p.check('#tick-routine'); m.fault = 'drop_after'; await p.click('#saveRoutine'); await see(p, 'It will not be added twice', '#routine'); m.fault = null; assert.deepEqual([m.own.length, m.routines.length], [1, 0]);
+    await p.check('#tick-routine'); await p.click('#saveRoutine'); await see(p, 'all 16 exercises are there, in order'); assert.deepEqual(m.own.map((x: any) => x.title), ['Treadmill Sled Push', 'Burpee Broad Jumps (metres)']);
   } },
   { name: 'core routine: a station with nothing to do for this gear is said too', async run(w) {
     await planned(w); const p = w.page; for (const g of ['kettlebells', 'cable']) await p.uncheck(`#gear-${g}`); await prepared(w); await see(p, /Not in the routine: station 3, Sled Pull/, '#routine'); await see(p, /Create it without .*station 3, Sled Pull/, '#routine');
   } },
   { name: 'core routine: what Hevy did not keep is named, and the routine is not said to be complete', async run(w) {
-    await planned(w); const p = w.page; await prepared(w); await p.selectOption('#pick-tsp', 'MOCK-SLED'); await p.check('#tick-routine');
-    const lost = ['MOCK-SKI', 'MOCK-BBJ', 'MOCK-ROW'];
+    await planned(w); const p = w.page; await prepared(w); await p.locator('#picks summary').click(); await p.selectOption('#pick-tsp', 'MOCK-SLED'); await p.check('#tick-routine');
+    const lost = ['MOCK-SKI', 'own-1', 'MOCK-ROW'];
     w.site.mock.read = (c, x) => (/^\/v1\/routines\/./.test(c.path) ? { routine: { ...x.routine, exercises: x.routine.exercises.filter((e: any) => !lost.includes(e.exercise_template_id)) } } : undefined);
     await p.click('#saveRoutine'); await see(p, 'Hevy did not keep SkiErg, station 1; Burpee Broad Jumps, station 4; RowErg, station 5.'); assert.doesNotMatch(await text(p, '#routine'), /are there, in order/);
     w.site.mock.read = (c) => (/^\/v1\/routines\/./.test(c.path) ? 'x' : undefined); await p.reload(); await see(p, 'has not been read back yet'); await p.click('#readBackRoutine'); await see(p, 'could not be read back'); w.site.mock.read = null; await p.click('#readBackRoutine'); await see(p, 'all 16 exercises are there, in order');
