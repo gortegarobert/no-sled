@@ -97,7 +97,7 @@ Found while designing, and corrected at the request of the owner. After one save
 
 ## The target inside each exercise
 
-Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is an exercise of the athlete's own, one for each account: created by hand today, and by Roxcost if Hevy gives the permission. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
+Asked by the owner on 2 January 2027, after seeing the first real routine: a note is not enough. Runs, SkiErg and RowErg carry distance and time. Burpee broad jumps are read in metres. What Hevy does not have is an exercise of the athlete's own, one for each account: created by Roxcost after the athlete confirms it, or by hand if Hevy refuses. The table of blocks and types is in `docs/AUDIT.md`. **Only tried with a simulated Hevy.**
 
 ## Tests of the current code
 
@@ -182,10 +182,10 @@ Not repeated on the current code, or replaced.
 
 ## Hevy app
 
-The OAuth app "No Sled" exists, created with a free Hevy account.
+The OAuth app "Roxcost" exists. The owner created it on 2 January 2027 in place of "No Sled", because the scopes of an app cannot be changed, and reports that its secrets are in Cloudflare and that signing in works in production.
 
 - Redirect URI: `https://no-sled.iap-enlace.workers.dev/oauth/callback`
-- Scopes: `modify-workout`, `modify-routine`, `read-exercise`. The portal does not let the owner change them (tried on 2 January 2027). So the page does not add exercises: it says which ones to create by hand in Hevy, once, and then finds them. Adding them from Roxcost is written and off, until Hevy gives the app `modify-exercise` and `HEVY_ADDS_EXERCISES` is `yes`
+- Scopes: `modify-workout`, `modify-routine`, `read-exercise` and `modify-exercise`. The last one is for the exercises that Hevy does not have, and `HEVY_ADDS_EXERCISES` in `wrangler.jsonc` says that the app has it. If Hevy refuses one, the page says what to create by hand
 
 ## Deployment
 

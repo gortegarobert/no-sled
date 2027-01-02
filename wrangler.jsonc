@@ -10,9 +10,11 @@
   "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "WriteLedger" }] },
   "exports": { "WriteLedger": { "type": "durable-object", "storage": "sqlite" } },
   // Request logs would contain the OAuth code in the callback URL. Keep them off.
-  "observability": { "enabled": false }
-  // The Hevy app has no permission to create exercises yet. Once it has modify-exercise, add:
-  //   "vars": { "HEVY_ADDS_EXERCISES": "yes" }
+  "observability": { "enabled": false },
+  // The Hevy app has the scope modify-exercise. Without it, this has to go: the page then says what to add by hand.
+  "vars": { "HEVY_ADDS_EXERCISES": "yes" },
+  // What is set in the dashboard stays after a deploy.
+  "keep_vars": true
   // Secrets (set in the Cloudflare dashboard, never here):
   //   HEVY_CLIENT_ID, HEVY_CLIENT_SECRET, SESSION_KEY
 }

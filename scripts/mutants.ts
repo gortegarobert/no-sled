@@ -200,7 +200,7 @@ const copies: string[] = [];
 function newCopy() {
   const dir = mkdtempSync(join(tmpdir(), 'no-sled-'));
   copies.push(dir);
-  for (const f of ['src', 'test', 'scripts', 'package.json', 'tsconfig.json', 'site.json']) cpSync(join(root, f), join(dir, f), { recursive: true });
+  for (const f of ['src', 'test', 'scripts', 'package.json', 'tsconfig.json', 'site.json', 'wrangler.jsonc']) cpSync(join(root, f), join(dir, f), { recursive: true });
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
   return dir;
 }

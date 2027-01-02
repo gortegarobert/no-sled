@@ -34,7 +34,7 @@ npm run dev:mock       # http://localhost:8787, with a simulated Hevy and sign-i
 
 ## Deploy
 
-1. Create an OAuth app in the [Hevy developer portal](https://developers.hevy.com/apps) with the scopes `modify-workout`, `modify-routine` and `modify-exercise`. Hevy does not let you change the scopes of an app later. With `read-exercise` in place of the last one everything works, except that the athlete has to add by hand, once, the exercises that Hevy does not have. With `modify-exercise`, set the variable `HEVY_ADDS_EXERCISES` to `yes` in `wrangler.jsonc`.
+1. Create an OAuth app in the [Hevy developer portal](https://developers.hevy.com/apps) with the scopes `modify-workout`, `modify-routine` and `modify-exercise`. Hevy does not let you change the scopes of an app later. With `read-exercise` in place of the last one everything works, except that the athlete has to add by hand, once, the exercises that Hevy does not have. In that case, take the variable `HEVY_ADDS_EXERCISES` out of `wrangler.jsonc`.
 2. Set its redirect URI to `https://YOUR-HOST/oauth/callback`.
 3. Add three secrets to the Worker: `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` and `SESSION_KEY` (any random text of 32 characters or more).
 4. Put a contact address in `site.json`. The privacy page shows it.

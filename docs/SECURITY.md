@@ -85,7 +85,7 @@ The register compares content, and a title is how the content looks. So the fing
 
 ### Exercises of the athlete's own
 
-Off unless the variable `HEVY_ADDS_EXERCISES` is `yes`, because our Hevy app has no permission for it. `POST /api/exercises` adds one of the exercises of `src/core/own.ts`. The browser sends only its code, never a name or a type. It asks for the same as any other write: our page, the token of the session, the confirmation and the same account.
+Only with the variable `HEVY_ADDS_EXERCISES`, which says that our Hevy app has the permission. `POST /api/exercises` adds one of the exercises of `src/core/own.ts`. The browser sends only its code, never a name or a type. It asks for the same as any other write: our page, the token of the session, the confirmation and the same account.
 
 1. The whole list of Hevy is read. If one of the athlete's own has the same name and type, that one is used. A list that is not whole adds nothing.
 2. The register lets one request through. Its row has the code as its id, so there is one for each account and exercise, whatever the tab.

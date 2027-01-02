@@ -41,7 +41,7 @@ export async function startMock({ port = 0, realSignIn = false } = {}) {
     } },
     LEDGER: new LocalLedger(),
   };
-  /** As it is today in production: the Hevy app cannot add exercises. */
+  /** With a Hevy app that cannot add exercises. */
   site.withoutPermission = () => { delete env.HEVY_ADDS_EXERCISES; };
   const app = createApp({ fetch: mock.fetch, now, authorizeUrl });
   const server = createServer(async (req, res) => {

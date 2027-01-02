@@ -2,6 +2,7 @@
 // findings, with the steps of the report and in a real browser, are in scripts/core-flows.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildRoutine, buildWorkout, matchOption, matchRoutine, matchTemplate, routineContent, RUN_TITLES, readWorkout, routineGaps, verifyRoutine, type Mapping, type SavedExercise } from '../src/core/hevy.ts';
 import { analyse } from '../src/core/netblock.ts';
 import { proposeNext } from '../src/core/next.ts';
@@ -191,6 +192,16 @@ test('core own: five requests at once add one exercise, and every later one gets
   assert.equal(b.mock.added().length, 1); assert.ok(all.every((r) => [200, 201].includes(r.res.status) || r.body.error === 'pending'));
   const again = await add(b, s); assert.deepEqual([again.res.status, again.body.template?.id, b.mock.added().length], [200, 'own-1', 1]);
   assert.deepEqual(b.mock.added()[0], { title: 'Treadmill Sled Push', exercise_type: 'short_distance_weight', equipment_category: 'machine', muscle_group: 'quadriceps', other_muscles: ['glutes', 'calves'] });
+});
+test('core own: two routines in a row with the treadmill push add it once, and both have their 16 exercises', async () => {
+  assert.match(readFileSync('wrangler.jsonc', 'utf8'), /^  "vars": \{ "HEVY_ADDS_EXERCISES": "yes" \}/m, 'it is off in production');
+  const b = new Browser(), s = await b.connect(), plan = { division: 'MO', format: 'F', minutes: 90, gear: NO_SLED, runMode: 'treadmill' } as const;
+  for (const id of ['routinea01', 'routinea02']) {
+    const push = (await add(b, s, 'tsp')).body.template, jumps = (await add(b, s, 'bbj')).body.template, mapping = { ...MAPPING, stations: { ...MAPPING.stations, 2: push, 4: jumps } };
+    assert.equal((await b.post('/api/routines', s, { account: s.account, confirmed: true, id, plan, mapping, timed: true })).res.status, 201); b.time += 300_000;
+  }
+  assert.deepEqual(b.mock.own.map((x: any) => [x.title, x.type]), [['Treadmill Sled Push', 'short_distance_weight'], ['Burpee Broad Jumps (metres)', 'short_distance_weight']]); assert.equal(b.mock.added().length, 2);
+  for (const r of b.mock.routines) { assert.equal(r.exercises.length, 16); assert.doesNotMatch(r.title, /incomplete/); assert.deepEqual([r.exercises[3].exercise_template_id, r.exercises[3].sets[0].distance_meters, r.exercises[7].exercise_template_id, r.exercises[7].sets[0].distance_meters], ['own-1', 50, 'own-2', 80]); }
 });
 test('core own: a lost answer is looked up, and only two minutes later can it be tried again', async () => {
   const b = new Browser(), s = await b.connect(); b.mock.fault = 'drop_after'; assert.equal((await add(b, s)).body.error, 'unknown_outcome'); b.mock.fault = null;
